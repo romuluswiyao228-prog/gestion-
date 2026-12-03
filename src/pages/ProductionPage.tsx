@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Reveal } from '../components/Reveal'
 import { Button } from '../components/ui/Button'
@@ -254,6 +254,7 @@ export function ProductionPage() {
   const [evTitle, setEvTitle] = useState('')
   const [evNote, setEvNote] = useState('')
   const [evError, setEvError] = useState('')
+  const eventFormRef = useRef<HTMLFormElement>(null)
 
   const openEventCreate = () => {
     setEventModal({ edit: null })
@@ -309,6 +310,19 @@ export function ProductionPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams])
+
+  // Total en direct de toutes les bandes (sains + cassés).
+  const grandTotalEggs = useMemo(() => {
+    let total = 0
+    for (const b of activeBands) {
+      const r = rows[b.id] ?? emptyRow
+      const trays = Number(r.trays) || 0
+      const loose = Number(r.loose) || 0
+      const broken = Number(r.broken) || 0
+      total += trays * eggsPerTray + Math.min(loose, eggsPerTray - 1) + broken
+    }
+    return total
+  }, [rows, activeBands, eggsPerTray])
 
   // ---------- Stats ----------
   const stocks = useMemo(
@@ -426,42 +440,52 @@ export function ProductionPage() {
                     </p>
                   </div>
                   <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-                    <Field
-                      label="Saisie rapide"
-                      inputMode="text"
-                      value={r.quick}
-                      onChange={(e) => onQuick(b.id, e.target.value)}
-                      placeholder="46P22"
-                    />
-                    <Field
-                      label="Plateaux"
-                      type="number"
-                      inputMode="numeric"
-                      min={0}
-                      step={1}
-                      value={r.trays}
-                      onChange={(e) => setRow(b.id, { trays: e.target.value, quick: '' })}
-                      error={rowErrors[b.id]}
-                    />
-                    <Field
-                      label="Œufs détachés"
-                      type="number"
-                      inputMode="numeric"
-                      min={0}
-                      step={1}
-                      value={r.loose}
-                      onChange={(e) => setRow(b.id, { loose: e.target.value, quick: '' })}
-                    />
-                    <Field
-                      label="Cassés"
-                      type="number"
-                      inputMode="numeric"
-                      min={0}
-                      step={1}
-                      value={r.broken}
-                      onChange={(e) => setRow(b.id, { broken: e.target.value, quick: '' })}
-                    />
-                    <div className="flex items-end">
+                    {/* Téléphone : saisie rapide en grand, puis 3 champs sur une rangée */}
+                    <div className="col-span-2 md:col-span-1">
+                      <Field
+                        label="Saisie rapide"
+                        inputMode="text"
+                        enterKeyHint="done"
+                        className="!text-lg font-semibold"
+                        value={r.quick}
+                        onChange={(e) => onQuick(b.id, e.target.value)}
+                        placeholder="46P22"
+                      />
+                    </div>
+                    <div className="col-span-2 grid grid-cols-3 gap-3 md:contents">
+                      <Field
+                        label="Plateaux"
+                        type="number"
+                        inputMode="numeric"
+                        enterKeyHint="next"
+                        min={0}
+                        step={1}
+                        value={r.trays}
+                        onChange={(e) => setRow(b.id, { trays: e.target.value, quick: '' })}
+                        error={rowErrors[b.id]}
+                      />
+                      <Field
+                        label="Œufs détachés"
+                        type="number"
+                        inputMode="numeric"
+                        enterKeyHint="next"
+                        min={0}
+                        step={1}
+                        value={r.loose}
+                        onChange={(e) => setRow(b.id, { loose: e.target.value, quick: '' })}
+                      />
+                      <Field
+                        label="Cassés"
+                        type="number"
+                        inputMode="numeric"
+                        enterKeyHint="done"
+                        min={0}
+                        step={1}
+                        value={r.broken}
+                        onChange={(e) => setRow(b.id, { broken: e.target.value, quick: '' })}
+                      />
+                    </div>
+                    <div className="col-span-2 md:col-span-1 flex items-end">
                       {looseOverflow ? (
                         <Button type="button" variant="outline" className="!py-2 text-xs" onClick={() => convertLoose(b.id)}>
                           Convertir en plateau
@@ -477,7 +501,18 @@ export function ProductionPage() {
                 </div>
               )
             })}
-            <div>
+            {/* Pied : total en direct + Enregistrer (fixe en bas sur téléphone) */}
+            <div
+              className="prod-footer sticky z-10 flex items-center justify-between gap-3 rounded-2xl px-4 py-3 md:static md:p-0"
+              style={{
+                bottom: 'calc(var(--mobile-nav-h, 60px) + env(safe-area-inset-bottom, 0px) + 12px)',
+              }}
+            >
+              <p className="text-sm tabular-nums min-w-0">
+                Total{' '}
+                <span className="font-bold">{formatPO(grandTotalEggs, eggsPerTray)}</span>
+                <span className="text-secondary"> ({grandTotalEggs.toLocaleString('fr-FR')} œufs)</span>
+              </p>
               <Button type="submit">Enregistrer</Button>
             </div>
           </form>
@@ -529,6 +564,7 @@ export function ProductionPage() {
               {
                 key: 'bande',
                 header: 'Bande',
+                role: 'title',
                 render: (e) => bandById(bands, e.bandId)?.name ?? '—',
               },
               { key: 'p', header: 'Plateaux', render: (e) => <span className="tabular-nums">{e.trays}</span> },
@@ -537,6 +573,7 @@ export function ProductionPage() {
               {
                 key: 't',
                 header: 'Total',
+                role: 'amount',
                 render: (e) => {
                   const sains = e.trays * eggsPerTray + e.looseEggs
                   return (
@@ -651,8 +688,14 @@ export function ProductionPage() {
         open={eventModal !== null}
         onClose={() => setEventModal(null)}
         title={eventModal?.edit ? 'Modifier l’événement' : 'Nouvel événement'}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setEventModal(null)}>Annuler</Button>
+            <Button type="button" onClick={() => eventFormRef.current?.requestSubmit()}>{eventModal?.edit ? 'Enregistrer' : 'Ajouter'}</Button>
+          </div>
+        }
       >
-        <form onSubmit={(e) => void saveEvent(e)} className="flex flex-col gap-4" noValidate>
+        <form ref={eventFormRef} onSubmit={(e) => void saveEvent(e)} className="flex flex-col gap-4" noValidate>
           <Field
             label="Date"
             type="date"
@@ -692,7 +735,7 @@ export function ProductionPage() {
             value={evNote}
             onChange={(e) => setEvNote(e.target.value)}
           />
-          <div className="flex justify-end gap-2 mt-2">
+          <div className="flex justify-end gap-2 mt-2 max-md:hidden">
             <Button type="button" variant="outline" onClick={() => setEventModal(null)}>
               Annuler
             </Button>

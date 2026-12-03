@@ -10,6 +10,14 @@ export function detectLightMode(): boolean {
   try {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return true
     if (window.matchMedia('(prefers-reduced-transparency: reduce)').matches) return true
+    // Téléphone : mode léger automatique (perf + fonds opaques)
+    if (window.matchMedia('(max-width: 767px)').matches) return true
+    // Paysage téléphone : idem
+    if (
+      window.matchMedia('(pointer: coarse)').matches &&
+      window.matchMedia('(max-height: 540px)').matches
+    )
+      return true
     const nav = navigator as Navigator & {
       connection?: { saveData?: boolean }
       deviceMemory?: number
@@ -29,6 +37,9 @@ export function useLightMode(): boolean {
     const queries = [
       window.matchMedia('(prefers-reduced-motion: reduce)'),
       window.matchMedia('(prefers-reduced-transparency: reduce)'),
+      window.matchMedia('(max-width: 767px)'),
+      window.matchMedia('(pointer: coarse)'),
+      window.matchMedia('(max-height: 540px)'),
     ]
     const onChange = () => setLight(detectLightMode())
     queries.forEach((q) => q.addEventListener('change', onChange))

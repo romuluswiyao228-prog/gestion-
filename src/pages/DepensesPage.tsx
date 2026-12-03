@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Reveal } from '../components/Reveal'
 import { Button } from '../components/ui/Button'
@@ -141,6 +141,7 @@ export function DepensesPage() {
   const [exNote, setExNote] = useState('')
   const [exBand, setExBand] = useState('')
   const [exRec, setExRec] = useState<ExpenseRecurrence>('aucune')
+  const expFormRef = useRef<HTMLFormElement>(null)
   const [exError, setExError] = useState('')
 
   function openExpenseModal(expense: Expense | null = null, preset?: { categoryId?: string; note?: string }) {
@@ -544,7 +545,7 @@ export function DepensesPage() {
           <DataTable<Expense>
             columns={[
               { key: 'date', header: 'Date', render: (e) => formatDateFR(e.date) },
-              { key: 'cat', header: 'Catégorie', render: (e) => catName(e.categoryId) },
+              { key: 'cat', header: 'Catégorie', role: 'title', render: (e) => catName(e.categoryId) },
               { key: 'note', header: 'Note', render: (e) => <span className="text-secondary">{e.note || '—'}</span> },
               {
                 key: 'bande',
@@ -554,6 +555,7 @@ export function DepensesPage() {
               {
                 key: 'montant',
                 header: 'Montant',
+                role: 'amount',
                 render: (e) => <span className="tabular-nums font-semibold">{fcfa(e.amountFcfa)}</span>,
               },
               {
@@ -670,8 +672,14 @@ export function DepensesPage() {
         open={expModal.open}
         onClose={() => setExpModal({ open: false, expense: null })}
         title={expModal.expense ? 'Modifier la dépense' : 'Nouvelle dépense'}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setExpModal({ open: false, expense: null })}>Annuler</Button>
+            <Button type="button" onClick={() => expFormRef.current?.requestSubmit()}>Enregistrer</Button>
+          </div>
+        }
       >
-        <form onSubmit={(e) => void saveExpense(e)} className="flex flex-col gap-4" noValidate>
+        <form ref={expFormRef} onSubmit={(e) => void saveExpense(e)} className="flex flex-col gap-4" noValidate>
           <Field label="Date" type="date" value={exDate} max={today} onChange={(e) => setExDate(e.target.value)} required />
           <div className="flex flex-col gap-1.5">
             <label htmlFor="exp-cat" className="text-sm font-semibold">Catégorie</label>
@@ -712,7 +720,7 @@ export function DepensesPage() {
             />
           </div>
           {exError ? <p className="text-xs font-medium" style={{ color: 'var(--danger)' }} role="alert">{exError}</p> : null}
-          <div className="flex justify-end gap-2 mt-2">
+          <div className="flex justify-end gap-2 mt-2 max-md:hidden">
             <Button type="button" variant="outline" onClick={() => setExpModal({ open: false, expense: null })}>Annuler</Button>
             <Button type="submit">Enregistrer</Button>
           </div>

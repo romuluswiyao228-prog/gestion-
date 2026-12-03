@@ -271,6 +271,7 @@ export function ClientsPage() {
                 {
                   key: 'reste',
                   header: 'Reste à payer',
+                  role: 'amount',
                   render: (r) =>
                     r.balance.remaining > 0 ? (
                       <span className="tabular-nums font-semibold inline-flex items-center gap-1.5">

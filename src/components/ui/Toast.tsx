@@ -20,7 +20,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={value}>
       {children}
       <div
-        className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-[60] flex flex-col items-center gap-2 pointer-events-none w-full max-w-sm px-4"
+        className="fixed bottom-[calc(var(--mobile-nav-h,60px)+env(safe-area-inset-bottom,0px)+14px)] md:bottom-6 left-1/2 -translate-x-1/2 z-[60] flex flex-col items-center gap-2 pointer-events-none w-full max-w-sm px-4"
         aria-live="polite"
       >
         {toasts.map((t) => (

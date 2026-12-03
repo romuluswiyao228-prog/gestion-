@@ -5,9 +5,11 @@ interface ModalProps {
   onClose: () => void
   title: string
   children: ReactNode
+  /** Pied fixe visible sur téléphone (ex. boutons Enregistrer / Annuler). */
+  footer?: ReactNode
 }
 
-export function Modal({ open, onClose, title, children }: ModalProps) {
+export function Modal({ open, onClose, title, children, footer }: ModalProps) {
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
@@ -20,18 +22,16 @@ export function Modal({ open, onClose, title, children }: ModalProps) {
   if (!open) return null
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 md:flex md:items-center md:justify-center md:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={title}
     >
-      <div
-        className="absolute inset-0"
-        style={{ background: 'rgba(0,0,0,0.55)' }}
-        onClick={onClose}
-      />
-      <div className="glass-strong relative w-full max-w-md p-6 toast-in">
-        <div className="flex items-center justify-between mb-4">
+      <div className="sheet-scrim" onClick={onClose} aria-hidden="true" />
+      {/* Téléphone : feuille qui monte du bas ; ordinateur : fenêtre centrée */}
+      <div className="sheet w-full md:static md:max-w-md md:w-full md:glass-strong md:rounded-2xl md:p-6 md:toast-in">
+        <div className="sheet-handle md:hidden" aria-hidden="true" />
+        <div className="flex items-center justify-between px-4 md:px-0 pt-1 md:pt-0 pb-3 shrink-0">
           <h2 className="text-lg font-bold">{title}</h2>
           <button
             type="button"
@@ -42,7 +42,10 @@ export function Modal({ open, onClose, title, children }: ModalProps) {
             ✕
           </button>
         </div>
-        {children}
+        <div className="sheet-body md:overflow-visible px-4 md:px-0 pb-4 md:pb-0">
+          {children}
+        </div>
+        {footer ? <div className="sheet-footer md:hidden">{footer}</div> : null}
       </div>
     </div>
   )

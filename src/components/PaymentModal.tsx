@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Button } from './ui/Button'
 import { Field } from './ui/Field'
 import { Modal } from './ui/Modal'
@@ -29,6 +29,7 @@ export function PaymentModal({ open, onClose, client, balance }: PaymentModalPro
   const [method, setMethod] = useState<PaymentMethod>('especes')
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
+  const formRef = useRef<HTMLFormElement>(null)
 
   useEffect(() => {
     if (open) {
@@ -67,8 +68,25 @@ export function PaymentModal({ open, onClose, client, balance }: PaymentModalPro
   }
 
   return (
-    <Modal open={open} onClose={onClose} title={`Encaisser — ${client.name}`}>
-      <form onSubmit={(e) => void save(e)} className="flex flex-col gap-4" noValidate>
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={`Encaisser — ${client.name}`}
+      footer={
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-sm tabular-nums min-w-0">
+            Solde <span className="font-bold">{fcfa(balance)}</span>
+          </p>
+          <div className="flex gap-2 shrink-0">
+            <Button type="button" variant="outline" onClick={onClose}>Annuler</Button>
+            <Button type="button" disabled={!validAmount} onClick={() => formRef.current?.requestSubmit()}>
+              Encaisser
+            </Button>
+          </div>
+        </div>
+      }
+    >
+      <form ref={formRef} onSubmit={(e) => void save(e)} className="flex flex-col gap-4" noValidate>
         <p className="text-sm text-secondary">
           Solde restant : <span className="font-bold tabular-nums">{fcfa(balance)}</span>
         </p>
@@ -114,7 +132,7 @@ export function PaymentModal({ open, onClose, client, balance }: PaymentModalPro
           value={note}
           onChange={(e) => setNote(e.target.value)}
         />
-        <div className="flex justify-end gap-2 mt-2">
+        <div className="flex justify-end gap-2 mt-2 max-md:hidden">
           <Button type="button" variant="outline" onClick={onClose}>
             Annuler
           </Button>

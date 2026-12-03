@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, lazy, Suspense, type ReactNode } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { Layout } from './components/Layout'
 import { useLightMode } from './lib/useLightMode'
@@ -12,7 +12,7 @@ import { RappelsPage } from './pages/RappelsPage'
 import { LoginPage } from './pages/LoginPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
 import { ProductionPage } from './pages/ProductionPage'
-import { ReportPage } from './pages/ReportPage'
+import { Skeleton } from './components/ui/Skeleton'
 import { SettingsPage } from './pages/SettingsPage'
 import { StocksPage } from './pages/StocksPage'
 import { VentesPage } from './pages/VentesPage'
@@ -24,10 +24,25 @@ import { ThemeProvider } from './theme'
 import { ToastProvider } from './components/ui/Toast'
 import { NAV_ITEMS } from './navItems'
 
+// Page lourde (rapports + graphiques) : chargée à la demande.
+const ReportPage = lazy(() =>
+  import('./pages/ReportPage').then((m) => ({ default: m.ReportPage })),
+)
+
 function RequireAuth({ children }: { children: ReactNode }) {
   const { user } = useAuth()
   if (!user) return <Navigate to="/connexion" replace />
   return <>{children}</>
+}
+
+function ReportFallback() {
+  return (
+    <div className="flex flex-col gap-4 max-w-4xl">
+      <Skeleton className="h-10 w-64" />
+      <Skeleton className="h-64" />
+      <Skeleton className="h-48" />
+    </div>
+  )
 }
 
 function LightModeAttribute() {
@@ -69,8 +84,8 @@ export default function App() {
                   <Route path="/incubation" element={<IncubationPage />} />
                   <Route path="/rappels" element={<RappelsPage />} />
                   <Route path="/parametres" element={<SettingsPage />} />
-                  <Route path="/rapport" element={<ReportPage />} />
-                  <Route path="/rapports" element={<ReportPage />} />
+                  <Route path="/rapport" element={<Suspense fallback={<ReportFallback />}><ReportPage /></Suspense>} />
+                  <Route path="/rapports" element={<Suspense fallback={<ReportFallback />}><ReportPage /></Suspense>} />
                   {NAV_ITEMS.filter(
                     (i) =>
                       !['/tableau-de-bord', '/parametres', '/bandes', '/production', '/stocks', '/ventes', '/clients', '/depenses', '/caisse', '/incubation', '/rappels', '/rapports'].includes(

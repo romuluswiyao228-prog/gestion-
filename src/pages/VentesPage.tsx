@@ -491,7 +491,7 @@ export function VentesPage() {
                 <DataTable
                   columns={[
                     { key: 'date', header: 'Date', render: (r) => formatDateFR(r.sale.date) },
-                    { key: 'client', header: 'Client', render: (r) => clientName(r.sale.clientId) },
+                    { key: 'client', header: 'Client', role: 'title', render: (r) => clientName(r.sale.clientId) },
                     { key: 'canal', header: 'Canal', render: (r) => CHANNEL_LABEL[r.sale.channel] },
                     {
                       key: 'bandes',
@@ -503,6 +503,7 @@ export function VentesPage() {
                     {
                       key: 'montant',
                       header: 'Montant',
+                      role: 'amount',
                       render: (r) => <span className="tabular-nums font-semibold">{fcfa(r.amounts.total)}</span>,
                     },
                     {
@@ -513,6 +514,7 @@ export function VentesPage() {
                     {
                       key: 'reste',
                       header: 'Reste',
+                      role: 'amount',
                       render: (r) =>
                         r.amounts.remaining > 0 ? (
                           <span className="tabular-nums font-semibold">{fcfa(r.amounts.remaining)}</span>
@@ -731,7 +733,7 @@ export function VentesPage() {
                 <>
                   <DataTable
                     columns={[
-                      { key: 'bande', header: 'Bande', render: (r) => bandName(r[0]) },
+                      { key: 'bande', header: 'Bande', role: 'title', render: (r) => bandName(r[0]) },
                       {
                         key: 'p',
                         header: 'Plateaux vendus',
@@ -748,6 +750,7 @@ export function VentesPage() {
                       {
                         key: 'm',
                         header: 'Montant',
+                        role: 'amount',
                         render: (r) => <span className="tabular-nums font-semibold">{fcfa(r[1].montant)}</span>,
                       },
                       {

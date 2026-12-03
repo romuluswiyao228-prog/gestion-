@@ -884,7 +884,7 @@ export function DashboardPage() {
             <>
               <div className="flex flex-wrap items-end gap-x-8 gap-y-3 mb-4">
                 <div>
-                  <p className="text-4xl font-bold tabular-nums tracking-tight">
+                  <p className="text-[32px] md:text-4xl font-bold tabular-nums tracking-tight">
                     {formatPO(lastDayTotal ?? 0, eggsPerTray)}
                   </p>
                   <p className="text-sm text-secondary">
@@ -907,7 +907,7 @@ export function DashboardPage() {
                       className="rounded-xl p-3"
                       style={{ border: '1px solid var(--glass-border)', background: 'var(--glass-bg)' }}
                     >
-                      <p className="text-xs font-semibold truncate">{b.name}</p>
+                      <p className="text-xs font-semibold leading-snug break-words">{b.name}</p>
                       <p className="text-xs text-secondary">{bandEggLabel(b)}</p>
                       <p className="text-lg font-bold tabular-nums mt-1">
                         {v > 0 ? formatPO(v, eggsPerTray) : '—'}
@@ -1219,7 +1219,7 @@ export function DashboardPage() {
                   </span>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-semibold truncate">{a.label}</p>
-                    <p className="text-xs text-secondary truncate">{a.detail}</p>
+                    <p className="text-xs text-secondary line-clamp-2">{a.detail}</p>
                   </div>
                   {a.qty ? <span className="text-sm font-bold tabular-nums shrink-0">{a.qty}</span> : null}
                   <span className="text-xs text-secondary tabular-nums shrink-0 w-20 text-right">

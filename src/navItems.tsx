@@ -111,6 +111,15 @@ export const NAV_ITEMS: NavItem[] = [...NAV_SECTIONS.flatMap((s) => s.items), PA
 /** Les 4 pages principales de la barre du bas sur téléphone. */
 export const MOBILE_MAIN_PATHS = ['/tableau-de-bord', '/production', '/ventes', '/depenses']
 
+/** Actions du bouton « + » flottant du bas de l'écran téléphone. */
+export const MOBILE_QUICK_ACTIONS: NavItem[] = [
+  { to: '/production', label: 'Saisir la production', icon: <IconProduction />, keywords: ['saisie', 'ponte'] },
+  { to: '/ventes?action=new', label: 'Nouvelle vente', icon: <IconSales />, keywords: ['vente'] },
+  { to: '/depenses?action=new', label: 'Nouvelle dépense', icon: <IconExpenses />, keywords: ['dépense'] },
+  { to: '/stocks?tab=appro&action=sortie', label: 'Sortie de stock', icon: <IconStock />, keywords: ['sortie', 'stock'] },
+  { to: '/ventes', label: 'Encaisser', icon: <IconCash />, keywords: ['encaisser', 'paiement'] },
+]
+
 export const QUICK_ACTIONS: NavItem[] = [
   { to: '/ventes?action=new', label: 'Nouvelle vente', icon: <IconSales />, keywords: ['vente', 'vendre', 'plateau'] },
   { to: '/clients?action=new', label: 'Nouveau client', icon: <IconClients />, keywords: ['client', 'créer'] },

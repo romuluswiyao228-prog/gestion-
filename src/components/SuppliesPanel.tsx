@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Button } from './ui/Button'
 import { DataTable } from './ui/DataTable'
@@ -68,6 +68,7 @@ export function SuppliesPanel() {
   const [itemModal, setItemModal] = useState<{ open: boolean; item: SupplyItem | null }>({ open: false, item: null })
   const [entryModal, setEntryModal] = useState<{ open: boolean; itemId: string | null }>({ open: false, itemId: null })
   const [exitModal, setExitModal] = useState<{ open: boolean; itemId: string | null; kind: 'sortie' | 'perte' | 'ajustement' }>({ open: false, itemId: null, kind: 'sortie' })
+  const exitFormRef = useRef<HTMLFormElement>(null)
   const [fabModal, setFabModal] = useState(false)
 
   const openEntry = (itemId: string | null = null) => setEntryModal({ open: true, itemId })
@@ -507,11 +508,12 @@ export function SuppliesPanel() {
           <DataTable<SupplyMovement>
             columns={[
               { key: 'date', header: 'Date', render: (m) => formatDateFR(m.date) },
-              { key: 'article', header: 'Article', render: (m) => itemName(m.itemId) },
+              { key: 'article', header: 'Article', role: 'title', render: (m) => itemName(m.itemId) },
               { key: 'type', header: 'Type', render: (m) => SUPPLY_MOVEMENT_LABEL[m.kind] ?? m.kind },
               {
                 key: 'qty',
                 header: 'Quantité',
+                role: 'amount',
                 render: (m) => (
                   <span className="tabular-nums font-semibold">
                     {m.qty >= 0 ? '+' : '−'}{Math.abs(m.qty)} {itemUnit(m.itemId)}
@@ -611,8 +613,14 @@ export function SuppliesPanel() {
         open={exitModal.open}
         onClose={() => setExitModal({ open: false, itemId: null, kind: 'sortie' })}
         title={exitModal.kind === 'sortie' ? 'Sortie (utilisation)' : exitModal.kind === 'perte' ? 'Perte' : 'Ajustement'}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setExitModal({ open: false, itemId: null, kind: 'sortie' })}>Annuler</Button>
+            <Button type="button" onClick={() => exitFormRef.current?.requestSubmit()}>Enregistrer</Button>
+          </div>
+        }
       >
-        <form onSubmit={(e) => void saveExit(e)} className="flex flex-col gap-4" noValidate>
+        <form ref={exitFormRef} onSubmit={(e) => void saveExit(e)} className="flex flex-col gap-4" noValidate>
           <div className="flex flex-col gap-1.5">
             <label htmlFor="ex-item" className="text-sm font-semibold">Article</label>
             <select id="ex-item" className="field-input" value={exItem} onChange={(e) => setExItem(e.target.value)}>
@@ -639,7 +647,7 @@ export function SuppliesPanel() {
             onChange={(e) => setExNote(e.target.value)}
           />
           {exError ? <p className="text-xs font-medium" style={{ color: 'var(--danger)' }} role="alert">{exError}</p> : null}
-          <div className="flex justify-end gap-2 mt-2">
+          <div className="flex justify-end gap-2 mt-2 max-md:hidden">
             <Button type="button" variant="outline" onClick={() => setExitModal({ open: false, itemId: null, kind: 'sortie' })}>Annuler</Button>
             <Button type="submit">Enregistrer</Button>
           </div>

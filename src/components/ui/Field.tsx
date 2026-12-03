@@ -5,7 +5,7 @@ interface FieldProps extends InputHTMLAttributes<HTMLInputElement> {
   error?: string
 }
 
-export function Field({ label, error, id, className = '', ...rest }: FieldProps) {
+export function Field({ label, error, id, className = '', autoComplete = 'off', ...rest }: FieldProps) {
   const autoId = useId()
   const inputId = id ?? autoId
   const errorId = `${inputId}-error`
@@ -19,6 +19,7 @@ export function Field({ label, error, id, className = '', ...rest }: FieldProps)
         className={`field-input ${error ? '!border-red-400' : ''} ${className}`}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : undefined}
+        autoComplete={autoComplete}
         {...rest}
       />
       {error ? (

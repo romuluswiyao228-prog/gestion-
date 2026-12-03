@@ -172,19 +172,23 @@ export function ProductionChart({
   }, [targetsKey, width, light])
 
   const anim = animRef.current
-  const plotW = width - PAD.l - PAD.r
-  const plotH = HEIGHT - PAD.t - PAD.b
+  // Compact sur téléphone : hauteur ~220 px, marges réduites, graduation sur deux
+  const compact = width > 0 && width < 560
+  const pad = compact ? { l: 40, r: 10, t: 14, b: 26 } : PAD
+  const chartH = compact ? 220 : HEIGHT
+  const plotW = width - pad.l - pad.r
+  const plotH = chartH - pad.t - pad.b
   const { max: rawMax, ticks } = useMemo(() => niceAxis(anim.max), [anim.max])
   const max = Math.max(rawMax, 1e-9)
 
-  const x = (i: number) => PAD.l + (i / (N - 1)) * plotW
-  const y = (v: number) => PAD.t + plotH - (v / max) * plotH
+  const x = (i: number) => pad.l + (i / (N - 1)) * plotW
+  const y = (v: number) => pad.t + plotH - (v / max) * plotH
 
   const linePath = (pts: number[]) =>
     pts.map((v, i) => `${i === 0 ? 'M' : 'L'} ${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(' ')
 
   const areaPath = (pts: number[]) =>
-    `${linePath(pts)} L ${x(N - 1).toFixed(1)} ${(PAD.t + plotH).toFixed(1)} L ${x(0).toFixed(1)} ${(PAD.t + plotH).toFixed(1)} Z`
+    `${linePath(pts)} L ${x(N - 1).toFixed(1)} ${(pad.t + plotH).toFixed(1)} L ${x(0).toFixed(1)} ${(pad.t + plotH).toFixed(1)} Z`
 
   // Position date → index d'échantillon
   const dateToSample = (dateIdx: number) =>
@@ -220,10 +224,11 @@ export function ProductionChart({
 
   const bandIndex = (key: string) => visible.findIndex((s) => s.key === key && !s.isGeneral)
 
-  const onMove = (e: React.MouseEvent<SVGSVGElement>) => {
+  const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (e.pointerType === 'mouse' && e.buttons !== 0 && e.buttons !== 1) return
     const rect = e.currentTarget.getBoundingClientRect()
     const px = ((e.clientX - rect.left) / rect.width) * width
-    const frac = (px - PAD.l) / plotW
+    const frac = (px - pad.l) / plotW
     const i = Math.round(frac * (N - 1))
     setHover(Math.max(0, Math.min(N - 1, i)))
   }
@@ -248,7 +253,7 @@ export function ProductionChart({
     <div>
       {/* Puces de bascule */}
       {bare ? null : (
-      <div className="flex flex-wrap gap-1.5 mb-3" role="group" aria-label="Afficher ou masquer les courbes">
+      <div className="chart-legend flex flex-wrap gap-1.5 mb-3" role="group" aria-label="Afficher ou masquer les courbes">
         {series.map((s) => {
           const off = hidden.has(s.key)
           const bIdx = s.isGeneral ? -1 : bandIndex(s.key)
@@ -297,7 +302,7 @@ export function ProductionChart({
       </div>
       )}
 
-      <div ref={wrapRef} className="relative" style={{ height: HEIGHT }}>
+      <div ref={wrapRef} className="relative" style={{ height: chartH }}>
         {width > 0 ? (
           <div
             tabIndex={0}
@@ -308,9 +313,11 @@ export function ProductionChart({
           >
             <svg
               width={width}
-              height={HEIGHT}
-              onMouseMove={onMove}
-              onMouseLeave={() => setHover(null)}
+              height={chartH}
+              onPointerMove={onMove}
+              onPointerDown={onMove}
+              onPointerLeave={() => setHover(null)}
+              style={{ touchAction: 'pan-y' }}
               className="block"
             >
               <defs>
@@ -319,37 +326,39 @@ export function ProductionChart({
                   <stop offset="100%" stopColor="var(--chart-general)" stopOpacity="0" />
                 </linearGradient>
                 <clipPath id="chart-reveal">
-                  <rect x={PAD.l} y={0} width={Math.max(0, revealW)} height={HEIGHT} />
+                  <rect x={pad.l} y={0} width={Math.max(0, revealW)} height={chartH} />
                 </clipPath>
               </defs>
 
-              {/* Grille + axe Y */}
-              {ticks.map((t) => (
+              {/* Grille + axe Y (une graduation sur deux en mode compact) */}
+              {ticks.map((t, ti) => (
                 <g key={t}>
                   <line
-                    x1={PAD.l}
-                    x2={width - PAD.r}
+                    x1={pad.l}
+                    x2={width - pad.r}
                     y1={y(t)}
                     y2={y(t)}
                     stroke="var(--chart-grid)"
                     strokeWidth={1}
                   />
-                  <text
-                    x={PAD.l - 8}
-                    y={y(t) + 4}
-                    textAnchor="end"
-                    fontSize={10}
-                    fill="var(--chart-axis)"
-                  >
-                    {formatAxis(t)}
-                  </text>
+                  {compact && ti % 2 === 1 ? null : (
+                    <text
+                      x={pad.l - 8}
+                      y={y(t) + 4}
+                      textAnchor="end"
+                      fontSize={10}
+                      fill="var(--chart-axis)"
+                    >
+                      {formatAxis(t)}
+                    </text>
+                  )}
                 </g>
               ))}
               <line
-                x1={PAD.l}
-                x2={width - PAD.r}
-                y1={PAD.t + plotH}
-                y2={PAD.t + plotH}
+                x1={pad.l}
+                x2={width - pad.r}
+                y1={pad.t + plotH}
+                y2={pad.t + plotH}
                 stroke="var(--chart-axis)"
                 strokeWidth={1}
               />
@@ -359,7 +368,7 @@ export function ProductionChart({
                 <text
                   key={l.i}
                   x={x(l.i)}
-                  y={HEIGHT - 10}
+                  y={chartH - 10}
                   textAnchor="middle"
                   fontSize={10}
                   fill="var(--chart-axis)"
@@ -374,8 +383,8 @@ export function ProductionChart({
                   <line
                     x1={ev.x}
                     x2={ev.x}
-                    y1={PAD.t}
-                    y2={PAD.t + plotH}
+                    y1={pad.t}
+                    y2={pad.t + plotH}
                     stroke="var(--chart-event)"
                     strokeWidth={1.2}
                     strokeDasharray="3 4"
@@ -460,8 +469,8 @@ export function ProductionChart({
                   <line
                     x1={hoverX}
                     x2={hoverX}
-                    y1={PAD.t}
-                    y2={PAD.t + plotH}
+                    y1={pad.t}
+                    y2={pad.t + plotH}
                     stroke="var(--chart-axis)"
                     strokeWidth={1}
                   />

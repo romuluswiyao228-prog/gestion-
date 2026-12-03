@@ -57,8 +57,9 @@ export function BarChart({ dates, sales, expenses, byMonth = false }: BarChartPr
             <div
               key={b.date}
               className="flex-1 flex flex-col justify-end items-center gap-0.5 h-full relative group"
-              onMouseEnter={() => setHover(i)}
-              onMouseLeave={() => setHover(null)}
+              onPointerEnter={() => setHover(i)}
+              onPointerLeave={() => setHover(null)}
+              style={{ touchAction: 'manipulation' }}
             >
               {hover === i ? (
                 <div

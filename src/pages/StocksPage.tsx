@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Reveal } from '../components/Reveal'
 import { Button } from '../components/ui/Button'
@@ -48,6 +48,7 @@ export function StocksPage() {
 
   // ---------- Sortie de stock ----------
   const [exitOpen, setExitOpen] = useState(false)
+  const exitFormRef = useRef<HTMLFormElement>(null)
   const [exBand, setExBand] = useState('')
   const [exPO, setExPO] = useState('')
   const [exTrays, setExTrays] = useState('')
@@ -222,7 +223,7 @@ export function StocksPage() {
           <DataTable<EggMovement>
             columns={[
               { key: 'date', header: 'Date', render: (m) => formatDateFR(m.date) },
-              { key: 'bande', header: 'Bande', render: (m) => bandName(m.bandId) },
+              { key: 'bande', header: 'Bande', role: 'title', render: (m) => bandName(m.bandId) },
               {
                 key: 'motif',
                 header: 'Motif',
@@ -231,6 +232,7 @@ export function StocksPage() {
               {
                 key: 'qte',
                 header: 'Quantité',
+                role: 'amount',
                 render: (m) => (
                   <span className="tabular-nums font-semibold">
                     {m.eggs >= 0 ? '+' : '−'}
@@ -251,8 +253,18 @@ export function StocksPage() {
       </Reveal>
 
       {/* Modale sortie */}
-      <Modal open={exitOpen} onClose={() => setExitOpen(false)} title="Sortie de stock">
-        <form onSubmit={(e) => void saveExit(e)} className="flex flex-col gap-4" noValidate>
+      <Modal
+        open={exitOpen}
+        onClose={() => setExitOpen(false)}
+        title="Sortie de stock"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setExitOpen(false)}>Annuler</Button>
+            <Button type="button" onClick={() => exitFormRef.current?.requestSubmit()}>Enregistrer</Button>
+          </div>
+        }
+      >
+        <form ref={exitFormRef} onSubmit={(e) => void saveExit(e)} className="flex flex-col gap-4" noValidate>
           <div className="flex flex-col gap-1.5">
             <label htmlFor="ex-band" className="text-sm font-semibold">
               Bande
@@ -355,7 +367,7 @@ export function StocksPage() {
             value={exNote}
             onChange={(e) => setExNote(e.target.value)}
           />
-          <div className="flex justify-end gap-2 mt-2">
+          <div className="flex justify-end gap-2 mt-2 max-md:hidden">
             <Button type="button" variant="outline" onClick={() => setExitOpen(false)}>
               Annuler
             </Button>

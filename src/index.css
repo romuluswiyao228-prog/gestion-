@@ -53,6 +53,12 @@ html,
 body,
 #root {
   height: 100%;
+  height: 100dvh;
+}
+
+/* Hauteur de la barre de navigation mobile (hors zone de sécurité). */
+:root {
+  --mobile-nav-h: 60px;
 }
 
 body {
@@ -316,6 +322,221 @@ body::before {
   .toast-out,
   .skeleton {
     animation: none;
+  }
+}
+
+/* ---------- Téléphone (≤ 767px) ---------- */
+@media (max-width: 767px) {
+  /* Champs : 16px évite le zoom automatique iOS, cible tactile 44px */
+  .field-input {
+    font-size: 16px;
+    min-height: 44px;
+  }
+  input.field-input,
+  select.field-input,
+  textarea.field-input {
+    font-size: 16px;
+  }
+  /* Cibles tactiles */
+  .btn {
+    min-height: 44px;
+  }
+  button.chip {
+    min-height: 44px;
+    padding-top: 0.4rem;
+    padding-bottom: 0.4rem;
+  }
+  /* Pas de flou sur téléphone : fonds opaques */
+  .glass,
+  .glass-strong {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  /* En-tête mobile : opaque, 56 px, pas de flou */
+  .mobile-header {
+    background: var(--bg) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    height: calc(56px + env(safe-area-inset-top, 0px));
+  }
+  /* Légende du graphique : défilement horizontal */
+  .chart-legend {
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+  }
+  .chart-legend::-webkit-scrollbar {
+    display: none;
+  }
+  /* Pied fixe du formulaire de production */
+  .prod-footer {
+    background: var(--bg);
+    border: 1px solid var(--glass-border);
+  }
+  /* Clavier ouvert : barre du bas et bouton + masqués */
+  [data-kb-open] .mobile-nav,
+  [data-kb-open] .mobile-fab {
+    display: none !important;
+  }
+}
+
+/* Paysage téléphone : en-tête et barre du bas réduits */
+@media (max-height: 500px) and (pointer: coarse) {
+  .mobile-header {
+    height: calc(48px + env(safe-area-inset-top, 0px)) !important;
+  }
+  .mobile-nav {
+    --mobile-nav-h: 52px;
+  }
+}
+
+/* ---------- Feuilles (bottom sheets) — téléphone uniquement ---------- */
+@media (max-width: 767.98px) {
+  .sheet-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    background: rgba(0, 0, 0, 0.55);
+  }
+  .sheet {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 70;
+    display: flex;
+    flex-direction: column;
+    max-height: 92dvh;
+    background: var(--bg);
+    border: 1px solid var(--glass-border);
+    border-bottom: none;
+    border-radius: 20px 20px 0 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    animation: sheet-up 0.28s var(--ease) both;
+  }
+  @keyframes sheet-up {
+    from {
+      transform: translateY(24px);
+      opacity: 0.6;
+    }
+    to {
+      transform: translateY(0);
+      opacity: 1;
+    }
+  }
+  .sheet-handle {
+    flex: none;
+    width: 40px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--glass-border);
+    margin: 8px auto 4px;
+  }
+  .sheet-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .sheet-footer {
+    flex: none;
+    border-top: 1px solid var(--glass-border);
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+    background: var(--bg);
+  }
+}
+/* Bureau : le voile des feuilles */
+@media (min-width: 768px) {
+  .sheet-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    background: rgba(0, 0, 0, 0.55);
+  }
+}
+
+/* ---------- DataTable : cartes sur téléphone ---------- */
+.dt-table-wrap {
+  overflow-x: auto;
+}
+.dt-cards {
+  display: none;
+}
+@media (max-width: 767px) {
+  .dt-table-wrap {
+    display: none;
+  }
+  .dt-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .dt-card {
+    border: 1px solid var(--glass-border);
+    border-radius: 14px;
+    background: var(--glass-bg);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .dt-card-main {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .dt-card-title {
+    font-weight: 700;
+    font-size: 0.95rem;
+    line-height: 1.3;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .dt-card-amount {
+    flex: none;
+    text-align: right;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    font-size: 0.95rem;
+  }
+  .dt-card-amount small {
+    display: block;
+    font-weight: 500;
+    font-size: 0.72rem;
+    color: var(--text-secondary);
+  }
+  .dt-card-infos {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 0.82rem;
+    color: var(--text-secondary);
+    line-height: 1.45;
+  }
+  .dt-card-infos b {
+    color: var(--text);
+    font-weight: 600;
+  }
+  .dt-card-extra {
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+  }
+  .dt-menu-panel {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 6px);
+    z-index: 20;
+    min-width: 150px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px;
+    border-radius: 14px;
+    border: 1px solid var(--glass-border);
+    background: var(--bg);
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
   }
 }
 

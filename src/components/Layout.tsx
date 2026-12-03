@@ -3,8 +3,9 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth-context'
 import { useData } from '../data/hooks'
 import { useTheme } from '../theme-context'
-import { MOBILE_MAIN_PATHS, NAV_ITEMS, NAV_SECTIONS, NAV_SETTINGS, QUICK_ACTIONS, navLabel } from '../navItems'
+import { MOBILE_MAIN_PATHS, MOBILE_QUICK_ACTIONS, NAV_ITEMS, NAV_SECTIONS, NAV_SETTINGS, QUICK_ACTIONS, navLabel } from '../navItems'
 import { CommandPalette } from './ui/CommandPalette'
+import { Sheet } from './ui/Sheet'
 import { addDays, todayISO } from '../lib/dates'
 import {
   IconDashboard,
@@ -15,6 +16,7 @@ import {
   IconReports,
   IconSearch,
   IconSun,
+  IconUser,
 } from './layout/icons'
 
 function linkClass({ isActive }: { isActive: boolean }) {
@@ -35,7 +37,36 @@ export function Layout() {
   const location = useLocation()
   const navigate = useNavigate()
   const [paletteOpen, setPaletteOpen] = useState(false)
-  const [quickOpen, setQuickOpen] = useState(false)
+  const [fabOpen, setFabOpen] = useState(false)
+  const [plusOpen, setPlusOpen] = useState(false)
+  const [accountOpen, setAccountOpen] = useState(false)
+
+  // Clavier virtuel : masque la barre du bas / le bouton + et garde le
+  // champ actif visible.
+  useEffect(() => {
+    const isField = (el: EventTarget | null) =>
+      el instanceof HTMLElement &&
+      (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')
+    const onFocusIn = (e: FocusEvent) => {
+      if (!isField(e.target)) return
+      document.documentElement.setAttribute('data-kb-open', '')
+      ;(e.target as HTMLElement).scrollIntoView({ block: 'center' })
+    }
+    const onFocusOut = () => {
+      window.setTimeout(() => {
+        if (!isField(document.activeElement)) {
+          document.documentElement.removeAttribute('data-kb-open')
+        }
+      }, 50)
+    }
+    document.addEventListener('focusin', onFocusIn)
+    document.addEventListener('focusout', onFocusOut)
+    return () => {
+      document.removeEventListener('focusin', onFocusIn)
+      document.removeEventListener('focusout', onFocusOut)
+      document.documentElement.removeAttribute('data-kb-open')
+    }
+  }, [])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -58,14 +89,13 @@ export function Layout() {
     items: s.items.filter((i) => !i.incubationOnly || incOn),
   })).filter((s) => s.items.length > 0)
   const quickActions = QUICK_ACTIONS.filter((a) => !a.incubationOnly || incOn)
+  const mobileQuickActions = MOBILE_QUICK_ACTIONS.filter((a) => !a.incubationOnly || incOn)
   const showSettings = !NAV_SETTINGS.incubationOnly || incOn
 
   // Barre du bas téléphone : 4 pages principales + « Plus » (autres pages + actions).
   const mobileMain = MOBILE_MAIN_PATHS.map((p) => navItems.find((i) => i.to === p)).filter(
     (i): i is NonNullable<typeof i> => !!i,
   )
-  const mobileOthers = navItems.filter((i) => !MOBILE_MAIN_PATHS.includes(i.to))
-
   // Actions supplémentaires de la palette (thème, périodes, export)
   const t = todayISO()
   const firstOfMonth = `${t.slice(0, 8)}01`
@@ -192,9 +222,9 @@ export function Layout() {
 
       {/* Contenu */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* En-tête collant : fond opaque + flou, hauteur fixe, rien ne transparaît */}
+        {/* En-tête collant : ordinateur = flou ; téléphone = opaque, 56 px */}
         <header
-          className="sticky top-0 z-30 flex items-center gap-3 px-4 md:px-8 h-16 shrink-0"
+          className="mobile-header sticky top-0 z-30 flex items-center gap-2 px-4 md:px-8 h-14 md:h-16 shrink-0 pt-[env(safe-area-inset-top,0px)]"
           style={{
             background: 'color-mix(in srgb, var(--bg) 88%, transparent)',
             backdropFilter: 'blur(12px)',
@@ -202,10 +232,7 @@ export function Layout() {
             borderBottom: '1px solid var(--glass-border)',
           }}
         >
-          <div className="md:hidden">
-            <p className="font-bold">Farm Manager</p>
-          </div>
-          <h1 className="text-lg md:text-2xl font-bold tracking-tight flex-1 min-w-0 truncate">{title}</h1>
+          <h1 className="text-[22px] md:text-2xl font-bold tracking-tight flex-1 min-w-0 truncate">{title}</h1>
           <button
             type="button"
             className="btn btn-outline md:hidden"
@@ -232,92 +259,178 @@ export function Layout() {
             <IconLogout width={16} height={16} />
             Déconnexion
           </button>
+          <button
+            type="button"
+            className="btn btn-outline md:hidden"
+            onClick={() => setAccountOpen(true)}
+            aria-label="Menu compte"
+            aria-expanded={accountOpen}
+          >
+            <IconUser />
+          </button>
         </header>
 
-        <main className="flex-1 px-4 md:px-8 pt-4 pb-[calc(7rem+env(safe-area-inset-bottom))] md:pb-10">
+        <main
+          className="flex-1 px-4 md:px-8 pt-4 pb-[calc(var(--mobile-nav-h)+env(safe-area-inset-bottom)+20px)] md:pb-10"
+        >
           <Outlet />
         </main>
       </div>
 
-      {/* Barre de navigation — téléphone : 4 pages principales + Plus */}
+      {/* Bouton d'actions rapides — flotte au-dessus de la barre */}
+      <button
+        type="button"
+        className="mobile-fab md:hidden fixed right-4 z-40 rounded-full shadow-lg"
+        style={{
+          bottom: 'calc(var(--mobile-nav-h) + env(safe-area-inset-bottom, 0px) + 16px)',
+          width: 56,
+          height: 56,
+          background: 'var(--accent)',
+          color: 'var(--accent-text)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+        onClick={() => setFabOpen(true)}
+        aria-label="Actions rapides"
+        aria-expanded={fabOpen}
+      >
+        <IconPlus width={26} height={26} />
+      </button>
+
+      {/* Barre de navigation — téléphone : 4 pages principales + Plus, opaque */}
       <nav
-        className="md:hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-40 glass-strong flex items-center gap-1 px-2 py-1.5"
-        style={{ borderRadius: 20 }}
+        className="mobile-nav md:hidden fixed bottom-0 left-0 right-0 z-40 border-t"
+        style={{
+          background: 'var(--bg)',
+          borderColor: 'var(--glass-border)',
+          paddingBottom: 'env(safe-area-inset-bottom, 0px)',
+        }}
         aria-label="Navigation mobile"
       >
-        {mobileMain.map((item) => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            className="flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl text-[10px] font-semibold"
-            style={({ isActive }) =>
-              isActive
-                ? { color: 'var(--accent-text)', background: 'var(--accent)' }
-                : { color: 'var(--text-secondary)' }
-            }
-          >
-            {item.icon}
-            {item.label.split(' ')[0]}
-          </NavLink>
-        ))}
-        <button
-          type="button"
-          className="flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl text-[10px] font-semibold"
-          style={
-            quickOpen
-              ? { color: 'var(--accent-text)', background: 'var(--accent)' }
-              : { color: 'var(--text-secondary)' }
-          }
-          onClick={() => setQuickOpen((o) => !o)}
-          aria-label="Plus de pages et d’actions"
-          aria-expanded={quickOpen}
+        <div
+          className="flex items-stretch justify-around px-1"
+          style={{ height: 'var(--mobile-nav-h)' }}
         >
-          <IconPlus width={20} height={20} />
-          Plus
-        </button>
+          {mobileMain.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              className="flex-1 flex flex-col items-center justify-center gap-0.5 px-1 text-[10px] font-semibold leading-[1.15] text-center"
+              style={({ isActive }) =>
+                isActive
+                  ? {
+                      color: 'var(--accent-text)',
+                      background: 'var(--accent)',
+                      borderRadius: 14,
+                      margin: '6px 2px',
+                    }
+                  : { color: 'var(--text-secondary)', margin: '6px 2px', borderRadius: 14 }
+              }
+            >
+              {item.icon}
+              {item.label}
+            </NavLink>
+          ))}
+          <button
+            type="button"
+            className="flex-1 flex flex-col items-center justify-center gap-0.5 px-1 text-[10px] font-semibold leading-[1.15] text-center"
+            style={
+              plusOpen
+                ? {
+                    color: 'var(--accent-text)',
+                    background: 'var(--accent)',
+                    borderRadius: 14,
+                    margin: '6px 2px',
+                  }
+                : { color: 'var(--text-secondary)', margin: '6px 2px', borderRadius: 14 }
+            }
+            onClick={() => setPlusOpen((o) => !o)}
+            aria-label="Plus de pages"
+            aria-expanded={plusOpen}
+          >
+            <IconPlus width={20} height={20} />
+            Plus
+          </button>
+        </div>
       </nav>
 
-      {/* Feuille « Plus » mobile : actions rapides puis autres pages */}
-      {quickOpen ? (
-        <>
-          <div className="fixed inset-0 z-40" onClick={() => setQuickOpen(false)} aria-hidden="true" />
-          <div
-            className="md:hidden fixed bottom-24 left-1/2 -translate-x-1/2 z-50 glass-strong p-2 w-72 max-h-[70vh] overflow-y-auto toast-in"
-            role="menu"
+      {/* Feuille « + » : actions rapides */}
+      <Sheet open={fabOpen} onClose={() => setFabOpen(false)} title="Actions rapides">
+        <div className="flex flex-col gap-1">
+          {mobileQuickActions.map((a) => (
+            <NavLink
+              key={a.label}
+              to={a.to}
+              className="w-full flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-semibold hover:bg-white/5 text-left min-h-[44px]"
+              onClick={() => setFabOpen(false)}
+            >
+              <span aria-hidden="true">{a.icon}</span>
+              {a.label}
+            </NavLink>
+          ))}
+        </div>
+      </Sheet>
+
+      {/* Feuille « Plus » : toutes les pages, regroupées comme le menu ordinateur */}
+      <Sheet open={plusOpen} onClose={() => setPlusOpen(false)} title="Toutes les pages">
+        <div className="flex flex-col gap-3">
+          {navSections.map((section) => (
+            <div key={section.title} className="flex flex-col gap-0.5">
+              <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-secondary">
+                {section.title}
+              </p>
+              {section.items.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  className="w-full flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-semibold hover:bg-white/5 text-left min-h-[44px]"
+                  style={({ isActive }) =>
+                    isActive ? { color: 'var(--accent)' } : { color: 'var(--text)' }
+                  }
+                  onClick={() => setPlusOpen(false)}
+                >
+                  <span aria-hidden="true">{item.icon}</span>
+                  {item.label}
+                </NavLink>
+              ))}
+            </div>
+          ))}
+          {showSettings ? (
+            <div className="flex flex-col gap-0.5 pt-2 border-t" style={{ borderColor: 'var(--glass-border)' }}>
+              <NavLink
+                to={NAV_SETTINGS.to}
+                className="w-full flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-semibold hover:bg-white/5 text-left min-h-[44px]"
+                style={({ isActive }) =>
+                  isActive ? { color: 'var(--accent)' } : { color: 'var(--text)' }
+                }
+                onClick={() => setPlusOpen(false)}
+              >
+                <span aria-hidden="true">{NAV_SETTINGS.icon}</span>
+                {NAV_SETTINGS.label}
+              </NavLink>
+            </div>
+          ) : null}
+        </div>
+      </Sheet>
+
+      {/* Feuille compte : email + déconnexion */}
+      <Sheet open={accountOpen} onClose={() => setAccountOpen(false)} title="Compte">
+        <div className="flex flex-col gap-3 px-1">
+          <p className="text-sm text-secondary break-all">{user?.email ?? ''}</p>
+          <button
+            type="button"
+            className="btn btn-outline w-full"
+            onClick={() => {
+              setAccountOpen(false)
+              logout()
+            }}
           >
-            <p className="px-3 pt-1 pb-1 text-[10px] font-bold uppercase tracking-wider text-secondary">
-              Actions rapides
-            </p>
-            {quickActions.map((a) => (
-              <NavLink
-                key={a.label}
-                to={a.to}
-                role="menuitem"
-                className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-semibold hover:bg-white/5 text-left"
-                onClick={() => setQuickOpen(false)}
-              >
-                <span aria-hidden="true">{a.icon}</span>
-                {a.label}
-              </NavLink>
-            ))}
-            <p className="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-secondary">
-              Autres pages
-            </p>
-            {mobileOthers.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                role="menuitem"
-                className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-semibold hover:bg-white/5 text-left"
-                onClick={() => setQuickOpen(false)}
-              >
-                <span aria-hidden="true">{item.icon}</span>
-                {item.label}
-              </NavLink>
-            ))}
-          </div>
-        </>
-      ) : null}
+            <IconLogout width={16} height={16} />
+            Se déconnecter
+          </button>
+        </div>
+      </Sheet>
 
       <CommandPalette
         open={paletteOpen}

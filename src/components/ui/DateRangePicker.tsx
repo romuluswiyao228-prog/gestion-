@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { addDays, todayISO } from '../../lib/dates'
+import { addDays, formatDateFR, MONTHS_FR, todayISO } from '../../lib/dates'
+import { useIsMobile } from '../../lib/useIsMobile'
 import { Button } from './Button'
 import { Segmented } from './Segmented'
+import { Sheet } from './Sheet'
 
 export interface DateRange {
   from: string
@@ -43,6 +45,120 @@ function rangeLabel(value: DateRange): string {
     : `${fmtDay(value.from)} – ${fmtDay(value.to)}`
 }
 
+/** Calendrier tactile : jours de 44 px, plage par deux appuis. */
+function TouchCalendar({
+  value,
+  mode,
+  onPick,
+}: {
+  value: DateRange
+  mode: Mode
+  onPick: (range: DateRange) => void
+}) {
+  const today = todayISO()
+  const [view, setView] = useState(() => value.to.slice(0, 7))
+  const [anchor, setAnchor] = useState<string | null>(null)
+
+  useEffect(() => {
+    setAnchor(null)
+  }, [mode, value.from, value.to])
+
+  const [vy, vm] = view.split('-').map(Number)
+  const firstWeekday = new Date(Date.UTC(vy, vm - 1, 1)).getUTCDay()
+  const daysInMonth = new Date(Date.UTC(vy, vm, 0)).getUTCDate()
+  const cells: (string | null)[] = [
+    ...Array.from({ length: firstWeekday }, () => null),
+    ...Array.from({ length: daysInMonth }, (_, i) => `${view}-${String(i + 1).padStart(2, '0')}`),
+  ]
+  const shiftMonth = (dir: -1 | 1) => {
+    const d = new Date(Date.UTC(vy, vm - 1 + dir, 1))
+    setView(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`)
+  }
+
+  const pick = (d: string) => {
+    if (d > today) return
+    if (mode === 'jour') {
+      onPick({ from: d, to: d })
+      return
+    }
+    if (!anchor) {
+      setAnchor(d)
+      return
+    }
+    const from = anchor <= d ? anchor : d
+    const to = anchor <= d ? d : anchor
+    setAnchor(null)
+    onPick({ from, to })
+  }
+
+  const inRange = (d: string) => d > value.from && d < value.to
+  const isEndpoint = (d: string) => d === value.from || d === value.to || d === anchor
+
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-2">
+        <button
+          type="button"
+          className="btn btn-outline !px-3 !py-1.5"
+          onClick={() => shiftMonth(-1)}
+          aria-label="Mois précédent"
+        >
+          ‹
+        </button>
+        <p className="font-bold capitalize">
+          {MONTHS_FR[vm - 1]} {vy}
+        </p>
+        <button
+          type="button"
+          className="btn btn-outline !px-3 !py-1.5"
+          onClick={() => shiftMonth(1)}
+          aria-label="Mois suivant"
+        >
+          ›
+        </button>
+      </div>
+      <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-bold text-secondary mb-1">
+        {['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((w, i) => (
+          <span key={i}>{w}</span>
+        ))}
+      </div>
+      <div className="grid grid-cols-7 gap-1">
+        {cells.map((d, i) =>
+          d === null ? (
+            <span key={`x${i}`} />
+          ) : (
+            <button
+              key={d}
+              type="button"
+              disabled={d > today}
+              onClick={() => pick(d)}
+              className="h-11 w-full rounded-xl text-sm font-semibold tabular-nums transition-colors"
+              style={{
+                background: isEndpoint(d)
+                  ? 'var(--accent)'
+                  : inRange(d)
+                    ? 'color-mix(in srgb, var(--accent) 22%, transparent)'
+                    : 'transparent',
+                color: isEndpoint(d) ? 'var(--accent-text)' : d > today ? 'var(--text-secondary)' : 'var(--text)',
+                opacity: d > today ? 0.4 : 1,
+              }}
+              aria-pressed={isEndpoint(d)}
+              aria-label={formatDateFR(d)}
+            >
+              {Number(d.slice(8))}
+            </button>
+          ),
+        )}
+      </div>
+      {mode === 'plage' && anchor ? (
+        <p className="text-xs text-secondary mt-2 text-center">
+          Début : {fmtDay(anchor)} — touchez la date de fin.
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
 interface DateRangePickerProps {
   value: DateRange
   onChange: (range: DateRange) => void
@@ -65,6 +181,7 @@ export function DateRangePicker({ value, onChange, mode = 'auto', popoverExtra }
   const effectiveMode: Mode = mode === 'auto' ? internalMode : mode
   const items = useMemo(() => shortcuts(today), [today])
   const [open, setOpen] = useState(false)
+  const isMobile = useIsMobile()
   const rootRef = useRef<HTMLDivElement>(null)
 
   // Ferme la fenêtre au clic extérieur ou sur Échap.
@@ -145,7 +262,58 @@ export function DateRangePicker({ value, onChange, mode = 'auto', popoverExtra }
         →
       </Button>
 
-      {open ? (
+      {open && isMobile ? (
+        <Sheet open={open} onClose={() => setOpen(false)} title="Période">
+          <div className="flex flex-col gap-4">
+            {mode === 'auto' ? (
+              <Segmented
+                ariaLabel="Type de période"
+                value={internalMode}
+                onChange={(m) => {
+                  setInternalMode(m)
+                  if (m === 'jour') onChange({ from: value.to, to: value.to })
+                }}
+                options={[
+                  { value: 'jour', label: 'Jour' },
+                  { value: 'plage', label: 'Période' },
+                ]}
+              />
+            ) : null}
+
+            <div className="grid grid-cols-3 gap-2">
+              {items.map((s) => (
+                <button
+                  key={s.label}
+                  type="button"
+                  onClick={() => onChange(s.range())}
+                  className="chip justify-center cursor-pointer whitespace-nowrap"
+                  style={
+                    activeLabel(s)
+                      ? { background: 'var(--accent)', color: 'var(--accent-text)', borderColor: 'transparent' }
+                      : undefined
+                  }
+                  aria-pressed={activeLabel(s)}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+
+            <TouchCalendar
+              value={value}
+              mode={effectiveMode}
+              onPick={(r) => {
+                onChange(r)
+                if (effectiveMode === 'jour') setOpen(false)
+              }}
+            />
+
+            {popoverExtra ? <div>{popoverExtra}</div> : null}
+          </div>
+        </Sheet>
+      ) : null}
+
+      {open && !isMobile ? (
         <div
           className="absolute right-0 top-full mt-2 z-50 glass-strong p-4 w-72 max-w-[calc(100vw-2rem)] toast-in"
           role="dialog"

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Button } from './ui/Button'
 import { Field } from './ui/Field'
 import { Modal } from './ui/Modal'
@@ -82,6 +82,7 @@ export function SaleFormModal({ open, onClose, sale, onDefinePrice }: SaleFormMo
   const [method, setMethod] = useState<PaymentMethod>('especes')
   const [error, setError] = useState('')
   const [confirmOversell, setConfirmOversell] = useState(false)
+  const formRef = useRef<HTMLFormElement>(null)
 
   // Prix en vigueur pour une ligne (null si non défini).
   const priceFor = (bandId: string, ch: Channel, d: string): number | null =>
@@ -283,8 +284,23 @@ export function SaleFormModal({ open, onClose, sale, onDefinePrice }: SaleFormMo
         open={open}
         onClose={onClose}
         title={editing ? 'Modifier la vente' : 'Nouvelle vente'}
+        footer={
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-sm tabular-nums min-w-0">
+              Total <span className="font-bold">{fcfa(total)}</span>
+            </p>
+            <div className="flex gap-2 shrink-0">
+              <Button type="button" variant="outline" onClick={onClose}>
+                Annuler
+              </Button>
+              <Button type="button" onClick={() => formRef.current?.requestSubmit()}>
+                {editing ? 'Enregistrer' : oversellBands.length > 0 ? 'Enregistrer quand même' : 'Enregistrer'}
+              </Button>
+            </div>
+          </div>
+        }
       >
-        <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
+        <form ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
           <div className="grid grid-cols-2 gap-3">
             <Field
               label="Date"
@@ -534,7 +550,7 @@ export function SaleFormModal({ open, onClose, sale, onDefinePrice }: SaleFormMo
             onChange={(e) => setNote(e.target.value)}
           />
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 max-md:hidden">
             <p className="text-lg font-bold tabular-nums">
               Total : {fcfa(total)}
             </p>

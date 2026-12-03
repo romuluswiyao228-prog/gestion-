@@ -300,10 +300,11 @@ export function CaissePage() {
           <DataTable<CashMovement>
             columns={[
               { key: 'date', header: 'Date', render: (m) => formatDateFR(m.date) },
-              { key: 'type', header: 'Type', render: (m) => <Chip>{KIND_LABEL[m.kind]}</Chip> },
+              { key: 'type', header: 'Type', role: 'title', render: (m) => <Chip>{KIND_LABEL[m.kind]}</Chip> },
               {
                 key: 'montant',
                 header: 'Montant',
+                role: 'amount',
                 render: (m) => (
                   <span className="tabular-nums font-semibold">
                     {KIND_SIGN[m.kind] === 1 ? '+' : '−'}{fcfa(m.amountFcfa)}

@@ -113,6 +113,12 @@ export const IconMoon = (p: P) => (
     <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z" />
   </svg>
 )
+export const IconUser = (p: P) => (
+  <svg {...base(p)}>
+    <circle cx="12" cy="8" r="4" />
+    <path d="M4 21c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5" />
+  </svg>
+)
 export const IconLogout = (p: P) => (
   <svg {...base(p)}>
     <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />

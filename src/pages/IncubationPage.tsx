@@ -244,7 +244,7 @@ export function IncubationPage() {
             <DataTable<Incubation>
               columns={[
                 { key: 'debut', header: 'Début', render: (i) => formatDateFR(i.startedOn) },
-                { key: 'bande', header: 'Bande', render: (i) => bandName(i.bandId) },
+                { key: 'bande', header: 'Bande', role: 'title', render: (i) => bandName(i.bandId) },
                 { key: 'mis', header: 'Mis', render: (i) => <span className="tabular-nums">{i.eggsSet}</span> },
                 { key: 'fertiles', header: 'Fertiles', render: (i) => <span className="tabular-nums">{i.fertileCount ?? '—'}</span> },
                 {
