@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Reveal } from '../components/Reveal'
 import { Button } from '../components/ui/Button'
@@ -10,6 +10,9 @@ import { useData } from '../data/hooks'
 import { useTheme } from '../theme-context'
 import { formatDateFR, todayISO } from '../lib/dates'
 import { dataMode } from '../lib/supabase'
+import { useInstallPrompt, isChromium, isDesktop, isIOSInstall, isWindows } from '../lib/pwaInstall'
+import { syncBus } from '../data/syncState'
+import { IconCloudOff, IconDownload, IconSync } from '../components/layout/icons'
 
 const BACKUP_KEY = 'farm-manager:last-backup'
 
@@ -37,13 +40,8 @@ const COLLECTION_LABELS: Record<string, string> = {
   settings: 'Paramètres',
 }
 
-interface BeforeInstallPromptEvent extends Event {
-  prompt: () => Promise<void>
-  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
-}
-
 function isIOS(): boolean {
-  return /iphone|ipad|ipod/i.test(navigator.userAgent)
+  return isIOSInstall()
 }
 
 export function SettingsPage() {
@@ -52,8 +50,9 @@ export function SettingsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [farmName, setFarmName] = useState(settings.farmName)
   const [eggsPerTray, setEggsPerTray] = useState(String(settings.eggsPerTray))
-  const [installEvt, setInstallEvt] = useState<BeforeInstallPromptEvent | null>(null)
-  const [canInstall, setCanInstall] = useState(false)
+  const { install: installApp, canInstall, installed } = useInstallPrompt()
+  const sync = useSyncExternalStore(syncBus.subscribe, syncBus.getState)
+  const canSync = typeof store?.syncNow === 'function'
   const [lastBackup, setLastBackup] = useState<string | null>(() => {
     try {
       return window.localStorage.getItem(BACKUP_KEY)
@@ -82,24 +81,31 @@ export function SettingsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams])
 
-  // PWA : événement d'installation.
-  useEffect(() => {
-    const onPrompt = (e: Event) => {
-      e.preventDefault()
-      setInstallEvt(e as BeforeInstallPromptEvent)
-      setCanInstall(true)
-    }
-    window.addEventListener('beforeinstallprompt', onPrompt)
-    return () => window.removeEventListener('beforeinstallprompt', onPrompt)
-  }, [])
-
   const install = async () => {
-    if (!installEvt) return
-    await installEvt.prompt()
-    setInstallEvt(null)
-    setCanInstall(false)
-    push('Application installée', 'success')
+    const outcome = await installApp()
+    if (outcome === 'accepted') push('Application installée', 'success')
   }
+
+  const syncNow = async () => {
+    if (!store?.syncNow) return
+    await store.syncNow()
+    const phase = syncBus.getState().phase
+    if (phase === 'error') push('Synchronisation incomplète : voir le journal ci-dessous', 'error')
+    else if (phase === 'no-session') push('Connectez-vous pour synchroniser', 'error')
+    else if (phase === 'offline') push('Hors ligne : la synchronisation reprendra au retour du réseau', 'info')
+    else push('Synchronisation terminée', 'success')
+  }
+
+  const formatSyncDate = (iso: string | null) =>
+    iso
+      ? new Date(iso).toLocaleString('fr-FR', {
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+      : 'Jamais'
 
   const { theme, toggle } = useTheme()
 
@@ -355,23 +361,167 @@ export function SettingsPage() {
         </GlassCard>
       </Reveal>
 
+      {canSync ? (
+        <Reveal delay={140}>
+          <GlassCard className="p-6">
+            <div className="flex items-center gap-2 mb-1">
+              <IconSync width={18} height={18} style={{ color: 'var(--accent)' }} />
+              <h2 className="font-bold text-lg">État de synchronisation</h2>
+            </div>
+            <p className="text-sm text-secondary mb-4">
+              Vos données sont enregistrées sur cet appareil puis envoyées automatiquement vers le serveur dès que la connexion revient.
+            </p>
+            <div className="flex flex-col gap-2 text-sm">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-secondary">Connexion</span>
+                <span className="font-semibold inline-flex items-center gap-1.5">
+                  <span
+                    className="inline-block w-2 h-2 rounded-full"
+                    style={{ background: sync.online ? '#7ac74f' : 'var(--danger, #e05c5c)' }}
+                    aria-hidden="true"
+                  />
+                  {sync.online ? 'En ligne' : 'Hors ligne'}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-secondary">Synchronisation</span>
+                <span className="font-semibold">
+                  {sync.syncing
+                    ? 'En cours…'
+                    : sync.phase === 'no-session'
+                      ? 'Connexion requise'
+                      : sync.phase === 'error'
+                        ? 'Erreur'
+                        : sync.phase === 'offline'
+                          ? 'En attente (hors ligne)'
+                          : 'À jour'}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-secondary">Opérations en attente</span>
+                <span className="font-semibold">{sync.pending}</span>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-secondary">Dernière synchronisation</span>
+                <span className="font-semibold">{formatSyncDate(sync.lastSyncAt)}</span>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-secondary">Opérations synchronisées</span>
+                <span className="font-semibold">{sync.syncedTotal}</span>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-secondary">Erreurs</span>
+                <span className="font-semibold" style={sync.errorCount > 0 ? { color: 'var(--danger, #e05c5c)' } : undefined}>
+                  {sync.errorCount}
+                </span>
+              </div>
+            </div>
+            {sync.lastError ? (
+              <p className="text-xs mt-3" style={{ color: 'var(--danger, #e05c5c)' }} role="alert">
+                {sync.lastError}
+              </p>
+            ) : null}
+            <div className="mt-4">
+              <Button
+                variant="outline"
+                onClick={() => void syncNow()}
+                disabled={sync.syncing || !sync.online}
+              >
+                <span className="inline-flex items-center gap-2">
+                  <IconSync width={16} height={16} />
+                  {sync.syncing ? 'Synchronisation…' : 'Synchroniser maintenant'}
+                </span>
+              </Button>
+            </div>
+          </GlassCard>
+        </Reveal>
+      ) : null}
+
       <Reveal delay={165}>
         <GlassCard className="p-6">
-          <h2 className="font-bold text-lg mb-1">Application</h2>
+          <div className="flex items-center gap-2 mb-1">
+            <IconDownload width={18} height={18} style={{ color: 'var(--accent)' }} />
+            <h2 className="font-bold text-lg">Installation de l’application</h2>
+          </div>
           <p className="text-sm text-secondary mb-4">
-            Installez Farm Manager sur votre appareil pour un accès rapide, même hors ligne.
+            Installez Farm Manager comme un vrai logiciel sur votre appareil : icône
+            dédiée, fenêtre indépendante sans navigateur, et fonctionnement hors ligne.
           </p>
-          {canInstall ? (
-            <Button onClick={() => void install()}>Installer l’application</Button>
+
+          {installed ? (
+            <div className="text-sm">
+              <p className="font-medium inline-flex items-center gap-2 mb-2" style={{ color: 'var(--accent)' }}>
+                <span
+                  className="inline-block w-2 h-2 rounded-full"
+                  style={{ background: '#7ac74f' }}
+                  aria-hidden="true"
+                />
+                Logiciel déjà installé
+              </p>
+              <p className="text-secondary">
+                {isDesktop()
+                  ? 'Ouvrez Farm Manager depuis le menu Démarrer, la barre des tâches ou le bureau : il démarre dans sa propre fenêtre, sans navigateur.'
+                  : 'Retrouvez l’application sur votre écran d’accueil.'}
+              </p>
+            </div>
+          ) : canInstall ? (
+            <div className="flex flex-col gap-3">
+              <div>
+                <Button onClick={() => void install()} className="!px-6 !py-2.5 text-base">
+                  <span className="inline-flex items-center gap-2">
+                    <IconDownload width={18} height={18} />
+                    {isDesktop() ? 'Télécharger / Installer sur PC' : 'Installer l’application'}
+                  </span>
+                </Button>
+              </div>
+              <p className="text-xs text-secondary">
+                {isDesktop() && isChromium()
+                  ? 'Google Chrome et Microsoft Edge vont ouvrir la fenêtre officielle d’installation : Farm Manager sera ajouté au menu Démarrer avec sa propre icône et s’ouvrira dans une fenêtre indépendante.'
+                  : 'Le navigateur va proposer d’ajouter Farm Manager à votre appareil.'}
+              </p>
+            </div>
           ) : isIOS() ? (
-            <p className="text-sm">
-              Sur iPhone/iPad : ouvrez le menu <strong>Partager</strong> puis choisissez{' '}
-              <strong>Sur l’écran d’accueil</strong>.
-            </p>
+            <div className="text-sm">
+              <p className="mb-2 font-semibold">Installer sur iPhone / iPad (Safari) :</p>
+              <ol className="list-decimal pl-5 flex flex-col gap-1">
+                <li>Ouvrez cette page dans <strong>Safari</strong> (pas Chrome).</li>
+                <li>
+                  Touchez le bouton <strong>Partager</strong> (icône carré avec flèche vers le haut).
+                </li>
+                <li>
+                  Faites défiler et choisissez <strong>Sur l’écran d’accueil</strong>, puis{' '}
+                  <strong>Ajouter</strong>.
+                </li>
+              </ol>
+            </div>
+          ) : isWindows() ? (
+            <div className="text-sm">
+              <p className="mb-2 font-semibold">Installer Farm Manager sur Windows :</p>
+              <ol className="list-decimal pl-5 flex flex-col gap-1">
+                <li>Ouvrez cette page dans <strong>Google Chrome</strong> ou <strong>Microsoft Edge</strong>.</li>
+                <li>
+                  Cliquez sur l’icône <strong>d’installation</strong> dans la barre d’adresse,
+                  ou menu <strong>⋮ → « Installer Farm Manager »</strong> (Edge : menu → « Applications »).
+                </li>
+                <li>Confirmez : le logiciel est ajouté au menu Démarrer et peut être épinglé au bureau.</li>
+              </ol>
+              <p className="text-xs text-secondary mt-2">
+                Astuce : dans la fenêtre d’installation, cochez « Créer un raccourci sur le bureau » si proposé.
+              </p>
+            </div>
           ) : (
-            <p className="text-sm text-secondary">
-              L’installation est disponible depuis le navigateur (menu ⋮ → « Installer l’application » ou « Ajouter à l’écran d’accueil »).
-            </p>
+            <div className="text-sm text-secondary">
+              <p className="inline-flex items-center gap-2 mb-2">
+                <IconCloudOff width={16} height={16} />
+                {isDesktop()
+                  ? 'Installation automatique disponible depuis Google Chrome ou Microsoft Edge (menu ⋮ → « Installer l’application »).'
+                  : 'Installation disponible depuis le navigateur : menu ⋮ → « Installer l’application » ou « Ajouter à l’écran d’accueil ».'}
+              </p>
+              <p className="text-xs">
+                L’application fonctionne hors ligne après le premier chargement de la page et
+                les mises à jour s’installent automatiquement, sans désinstallation.
+              </p>
+            </div>
           )}
         </GlassCard>
       </Reveal>

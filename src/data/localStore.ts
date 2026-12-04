@@ -26,6 +26,46 @@ const STORAGE_KEY = 'farm-manager:db:v1'
 const VERSION_KEY = 'farm-manager:db:version'
 export const DB_VERSION = 3
 
+/**
+ * Backend de persistance du store local : charge et écrit l'état complet
+ * de la base (JSON sérialisé) ainsi que le numéro de version.
+ * - localStorageBackend : historique, mode « local » ;
+ * - IdbBackend (idb.ts) : IndexedDB, mode hors-ligne/synchronisé.
+ */
+export interface DbBackend {
+  /** Données brutes + version, ou null si rien n'est stocké. */
+  load(): Promise<{ raw: string | null; version: number }>
+  /** Écrit la base sérialisée (peut être asynchrone et bufferisé). */
+  save(raw: string): void
+  /** Enregistre le numéro de version de schéma. */
+  setVersion(version: number): void
+  /** Notifie quand un autre onglet/contexte a modifié les données. */
+  onChange?(callback: () => void): void
+}
+
+/** Backend localStorage (comportement historique). */
+export function localStorageBackend(): DbBackend {
+  return {
+    async load() {
+      return {
+        raw: window.localStorage.getItem(STORAGE_KEY),
+        version: Number(window.localStorage.getItem(VERSION_KEY) ?? '0'),
+      }
+    },
+    save(raw) {
+      window.localStorage.setItem(STORAGE_KEY, raw)
+    },
+    setVersion(version) {
+      window.localStorage.setItem(VERSION_KEY, String(version))
+    },
+    onChange(callback) {
+      window.addEventListener('storage', (e) => {
+        if (e.key === STORAGE_KEY) callback()
+      })
+    },
+  }
+}
+
 type CollectionCallback = (items: never[]) => void
 
 /** Identifiants des données de démonstration de l'ancienne version. */
@@ -108,59 +148,60 @@ export class LocalDataStore implements DataStore {
   private db: Db
   private listeners = new Map<CollectionName | 'settings', Set<CollectionCallback>>()
   private memoryOnly = false
+  private backend: DbBackend
 
-  private constructor(db: Db, memoryOnly: boolean) {
+  private constructor(db: Db, memoryOnly: boolean, backend: DbBackend) {
     this.db = db
     this.memoryOnly = memoryOnly
+    this.backend = backend
   }
 
-  static async open(initial: Db): Promise<LocalDataStore> {
+  static async open(initial: Db, backend: DbBackend = localStorageBackend()): Promise<LocalDataStore> {
     let memoryOnly = false
     let db = initial
     try {
-      const raw = window.localStorage.getItem(STORAGE_KEY)
-      const version = Number(window.localStorage.getItem(VERSION_KEY) ?? '0')
-      if (raw) {
-        db = { ...initial, ...(JSON.parse(raw) as Partial<Db>) }
+      const stored = await backend.load()
+      const version = stored.version
+      if (stored.raw) {
+        db = { ...initial, ...(JSON.parse(stored.raw) as Partial<Db>) }
         if (version < DB_VERSION) {
           db = migrate(db, version)
-          window.localStorage.setItem(STORAGE_KEY, JSON.stringify(db))
+          backend.save(JSON.stringify(db))
         }
       } else {
-        await this.persist(db)
+        backend.save(JSON.stringify(db))
       }
       if (version < DB_VERSION) {
-        window.localStorage.setItem(VERSION_KEY, String(DB_VERSION))
+        backend.setVersion(DB_VERSION)
       }
     } catch {
       memoryOnly = true
     }
-    const store = new LocalDataStore(db, memoryOnly)
+    const store = new LocalDataStore(db, memoryOnly, backend)
     store.attachStorageSync()
     return store
   }
 
   /**
-   * Synchronisation entre onglets : un autre onglet qui écrit dans
-   * localStorage déclenche l'événement « storage » ici ; on recharge
-   * la base et on notifie tous les abonnés.
+   * Synchronisation entre onglets/contextes : un autre onglet qui écrit
+   * déclenche le callback du backend (« storage » ou BroadcastChannel) ;
+   * on recharge la base et on notifie tous les abonnés.
    */
   private attachStorageSync(): void {
     if (this.memoryOnly) return
-    window.addEventListener('storage', (e) => {
-      if (e.key !== STORAGE_KEY || !e.newValue) return
-      try {
-        const incoming = JSON.parse(e.newValue) as Partial<Db>
-        this.db = { ...this.db, ...incoming }
-        for (const key of this.listeners.keys()) this.notify(key)
-      } catch {
-        // données illisibles : on ignore
-      }
+    this.backend.onChange?.(() => {
+      void this.backend
+        .load()
+        .then(({ raw }) => {
+          if (!raw) return
+          const incoming = JSON.parse(raw) as Partial<Db>
+          this.db = { ...this.db, ...incoming }
+          for (const key of this.listeners.keys()) this.notify(key)
+        })
+        .catch(() => {
+          // données illisibles : on ignore
+        })
     })
-  }
-
-  private static persist(db: Db): void {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(db))
   }
 
   private notify<C extends CollectionName | 'settings'>(key: C): void {
@@ -174,10 +215,37 @@ export class LocalDataStore implements DataStore {
   private save(): void {
     if (this.memoryOnly) return
     try {
-      LocalDataStore.persist(this.db)
+      this.backend.save(JSON.stringify(this.db))
     } catch {
       this.memoryOnly = true
     }
+  }
+
+  /** Instantané complet de la base (pour la synchronisation). */
+  async dumpDb(): Promise<Db> {
+    return structuredClone(this.db)
+  }
+
+  /**
+   * Remplace des collections entières (fusion distant → local) puis
+   * notifie les abonnés des collections modifiées. Une seule écriture.
+   */
+  async replaceCollections(patch: Partial<Record<CollectionName, unknown[]>>): Promise<void> {
+    const changed: (CollectionName | 'settings')[] = []
+    for (const [key, items] of Object.entries(patch) as [CollectionName, unknown[]][]) {
+      ;(this.db[key] as unknown[]) = items
+      changed.push(key)
+    }
+    if (changed.length === 0) return
+    this.save()
+    for (const key of changed) this.notify(key)
+  }
+
+  /** Remplace toute la base (utilisé par la synchronisation et les imports). */
+  async replaceAll(db: Db): Promise<void> {
+    this.db = db
+    this.save()
+    for (const key of this.listeners.keys()) this.notify(key)
   }
 
   async get<K extends keyof Db>(key: K): Promise<Db[K]> {
@@ -258,7 +326,7 @@ export class LocalDataStore implements DataStore {
       arr[idx] = entry
     } else {
       entry = {
-        id: `prod-${input.bandId}-${input.date}-${crypto.randomUUID().slice(0, 8)}`,
+        id: crypto.randomUUID(),
         bandId: input.bandId,
         date: input.date,
         trays: input.trays,
@@ -277,7 +345,7 @@ export class LocalDataStore implements DataStore {
     const movements: EggMovement[] = []
     if (total > 0) {
       movements.push({
-        id: `mv-ponte-${entry.id}`,
+        id: crypto.randomUUID(),
         date: input.date,
         bandId: input.bandId,
         kind: 'ponte',
@@ -288,7 +356,7 @@ export class LocalDataStore implements DataStore {
     }
     if (input.brokenEggs > 0) {
       movements.push({
-        id: `mv-casse-${entry.id}`,
+        id: crypto.randomUUID(),
         date: input.date,
         bandId: input.bandId,
         kind: 'casse',
@@ -320,7 +388,7 @@ export class LocalDataStore implements DataStore {
     return lines
       .filter((l) => l.trays * ept + l.looseEggs > 0)
       .map((l) => ({
-        id: `mv-vente-${saleId}-${l.bandId}`,
+        id: crypto.randomUUID(),
         date,
         bandId: l.bandId,
         kind: 'vente' as const,

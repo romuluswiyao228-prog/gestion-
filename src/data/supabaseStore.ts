@@ -17,7 +17,7 @@ import { storeErrors } from './errorBus'
 // Correspondance collection ↔ table
 // ---------------------------------------------------------------------------
 
-const TABLES = {
+export const TABLES = {
   bands: 'bands',
   productionEntries: 'production_entries',
   eggMovements: 'egg_movements',
@@ -43,7 +43,7 @@ const COLLECTION_NAMES = Object.keys(TABLES) as CollectionName[]
 
 // Ordre d'import d'une sauvegarde : les tables référencées avant celles qui
 // les référencent (clés étrangères).
-const IMPORT_ORDER: CollectionName[] = [
+export const IMPORT_ORDER: CollectionName[] = [
   'bands',
   'clients',
   'expenseCategories',
@@ -281,7 +281,7 @@ for (const spec of Object.values(COLS)) {
   }
 }
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
 function isBlankString(v: unknown): boolean {
@@ -382,7 +382,7 @@ function toDbScalar(kind: ColKind, value: unknown, label: string): unknown {
  * Les colonnes inconnues sont ignorées ; les valeurs indéfinies sont
  * omises (les défauts SQL s'appliquent).
  */
-function toDbRow(collection: CollectionName, item: Record<string, unknown>): Record<string, unknown> {
+export function toDbRow(collection: CollectionName, item: Record<string, unknown>): Record<string, unknown> {
   const spec = COLS[collection]
   const snake = toSnakeRecord(item)
   const row: Record<string, unknown> = {}
@@ -400,7 +400,7 @@ const FROM_DB_DEFAULTS: Partial<Record<CollectionName, Record<string, unknown>>>
   bands: { arrivedOn: '' },
 }
 
-function fromDbRow<C extends CollectionName>(
+export function fromDbRow<C extends CollectionName>(
   collection: C,
   row: Record<string, unknown>,
 ): Db[C][number] {
@@ -423,6 +423,29 @@ function fromRow<T>(row: Record<string, unknown>): T {
   return out as T
 }
 
+/**
+ * Empreinte canonique d'une ligne applicative : toutes les colonnes
+ * connues, normalisées comme pour PostgreSQL, triées par nom.
+ * Permet de comparer une ligne locale et une ligne distante sans se
+ * soucier de l'ordre des clés ni des champs absents/vides.
+ */
+export function rowFingerprint(collection: CollectionName, item: Record<string, unknown>): string {
+  const spec = COLS[collection]
+  const snake = toSnakeRecord(item)
+  const parts: [string, unknown][] = []
+  for (const [col, [kind, label]] of Object.entries(spec)) {
+    let v: unknown
+    try {
+      v = toDbScalar(kind, snake[col], label)
+    } catch {
+      v = snake[col] ?? null
+    }
+    parts.push([col, v === undefined ? null : v])
+  }
+  parts.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+  return JSON.stringify(parts)
+}
+
 // ---------------------------------------------------------------------------
 // Erreurs : traduction française + toast via le bus
 // ---------------------------------------------------------------------------
@@ -434,7 +457,7 @@ interface SbErrorLike {
   hint?: string
 }
 
-function toFrenchError(err: unknown): string {
+export function toFrenchError(err: unknown): string {
   const e = (err ?? {}) as SbErrorLike
   const msg = `${e.message ?? ''} ${e.details ?? ''} ${e.hint ?? ''}`.toLowerCase()
   const code = e.code ?? ''

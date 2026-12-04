@@ -125,3 +125,22 @@ export const IconLogout = (p: P) => (
     <path d="m16 17 5-5-5-5M21 12H9" />
   </svg>
 )
+export const IconDownload = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M12 3v12" />
+    <path d="m7 10 5 5 5-5" />
+    <path d="M4 21h16" />
+  </svg>
+)
+export const IconSync = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M21 12a9 9 0 1 1-3-6.7" />
+    <path d="M21 3v6h-6" />
+  </svg>
+)
+export const IconCloudOff = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M17.5 19a4.5 4.5 0 0 0 .4-8.97A6 6 0 0 0 6.2 8.6 4 4 0 0 0 7 19.5" />
+    <path d="m2 2 20 20" />
+  </svg>
+)

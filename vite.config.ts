@@ -11,10 +11,18 @@ export default defineConfig({
       registerType: 'prompt',
       includeAssets: ['icon.svg', 'offline.html'],
       manifest: {
+        id: '/',
         name: 'Farm Manager',
         short_name: 'Farm Manager',
+        description: 'Gestion de ferme avicole : bandes, production, ventes, stocks, dépenses et caisse.',
         lang: 'fr',
+        dir: 'ltr',
         display: 'standalone',
+        display_override: ['standalone', 'minimal-ui'],
+        orientation: 'any',
+        start_url: '/',
+        scope: '/',
+        categories: ['business', 'productivity', 'utilities'],
         theme_color: '#0a0a0a',
         background_color: '#0a0a0a',
         icons: [

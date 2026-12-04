@@ -8,6 +8,7 @@ import type {
   PaymentMethod,
   Sale,
 } from './types'
+import type { SyncStatus } from './syncState'
 
 /** Ligne de vente fournie à createSale / updateSale. */
 export interface SaleLineInput {
@@ -187,4 +188,11 @@ export interface DataStore {
   subscribeSettings(callback: (settings: Db['settings']) => void): () => void
   /** Vider toutes les données (utile pour « Vider les données de démonstration »). */
   clear(): Promise<void>
+  /**
+   * Synchronisation avec le serveur (mode hors-ligne). Présent
+   * uniquement sur les stores synchronisés (OfflineDataStore).
+   */
+  syncNow?(): Promise<void>
+  getSyncState?(): SyncStatus
+  subscribeSync?(callback: () => void): () => void
 }
