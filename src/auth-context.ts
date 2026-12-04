@@ -2,12 +2,18 @@ import { createContext, useContext } from 'react'
 
 export interface Session {
   email: string
+  /** Prénom / nom affiché (profiles.display_name en mode Supabase). */
+  name?: string
 }
 
 export interface AuthContextValue {
   user: Session | null
-  login: (email: string, password: string) => void
+  /** Vrai pendant la restauration de la session (mode Supabase). */
+  checking: boolean
+  login: (email: string, password: string) => Promise<void>
   logout: () => void
+  /** Envoi d'un lien de réinitialisation (mode Supabase uniquement). */
+  resetPassword?: (email: string) => Promise<void>
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null)

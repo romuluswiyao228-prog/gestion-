@@ -378,8 +378,18 @@ export function CaissePage() {
       </Reveal>
 
       {/* Modales */}
-      <Modal open={moveModal.open} onClose={() => setMoveModal({ open: false, movement: null })} title={moveModal.movement ? 'Modifier le mouvement' : 'Nouveau mouvement de caisse'}>
-        <form onSubmit={(e) => void saveMove(e)} className="flex flex-col gap-4" noValidate>
+      <Modal
+        open={moveModal.open}
+        onClose={() => setMoveModal({ open: false, movement: null })}
+        title={moveModal.movement ? 'Modifier le mouvement' : 'Nouveau mouvement de caisse'}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setMoveModal({ open: false, movement: null })}>Annuler</Button>
+            <Button type="submit" form="cash-move-form">Enregistrer</Button>
+          </div>
+        }
+      >
+        <form id="cash-move-form" onSubmit={(e) => void saveMove(e)} className="flex flex-col gap-4" noValidate>
           <Field label="Date" type="date" value={mvDate} max={today} onChange={(e) => setMvDate(e.target.value)} required />
           <div className="flex flex-col gap-1.5">
             <span className="text-sm font-semibold" id="mv-kind-label">Type</span>
@@ -393,45 +403,59 @@ export function CaissePage() {
           <Field label="Montant (FCFA)" type="number" inputMode="numeric" min={1} step={1} value={mvAmount} onChange={(e) => setMvAmount(e.target.value)} required />
           <Field label="Note (facultatif)" value={mvNote} onChange={(e) => setMvNote(e.target.value)} />
           {mvError ? <p className="text-xs font-medium" style={{ color: 'var(--danger)' }} role="alert">{mvError}</p> : null}
-          <div className="flex justify-end gap-2 mt-2">
-            <Button type="button" variant="outline" onClick={() => setMoveModal({ open: false, movement: null })}>Annuler</Button>
-            <Button type="submit">Enregistrer</Button>
-          </div>
         </form>
       </Modal>
 
-      <Modal open={countModal} onClose={() => setCountModal(false)} title="Compter la caisse">
-        <form onSubmit={(e) => void saveCount(e)} className="flex flex-col gap-4" noValidate>
+      <Modal
+        open={countModal}
+        onClose={() => setCountModal(false)}
+        title="Compter la caisse"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setCountModal(false)}>Annuler</Button>
+            <Button type="submit" form="cash-count-form">Enregistrer le comptage</Button>
+          </div>
+        }
+      >
+        <form id="cash-count-form" onSubmit={(e) => void saveCount(e)} className="flex flex-col gap-4" noValidate>
           <Field label="Date" type="date" value={countDate} max={today} onChange={(e) => setCountDate(e.target.value)} required />
           <Field label="Montant réellement compté (FCFA)" type="number" inputMode="numeric" min={0} step={1} value={countAmount} onChange={(e) => setCountAmount(e.target.value)} required />
           <Field label="Note (facultatif)" value={countNote} onChange={(e) => setCountNote(e.target.value)} />
           {countError ? <p className="text-xs font-medium" style={{ color: 'var(--danger)' }} role="alert">{countError}</p> : null}
-          <div className="flex justify-end gap-2 mt-2">
-            <Button type="button" variant="outline" onClick={() => setCountModal(false)}>Annuler</Button>
-            <Button type="submit">Enregistrer le comptage</Button>
-          </div>
         </form>
       </Modal>
 
-      <Modal open={confirmDeleteMove !== null} onClose={() => setConfirmDeleteMove(null)} title="Supprimer le mouvement ?">
-        <p className="text-sm text-secondary mb-5">
+      <Modal
+        open={confirmDeleteMove !== null}
+        onClose={() => setConfirmDeleteMove(null)}
+        title="Supprimer le mouvement ?"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setConfirmDeleteMove(null)}>Annuler</Button>
+            <Button type="button" onClick={() => void deleteMove()}>Supprimer</Button>
+          </div>
+        }
+      >
+        <p className="text-sm text-secondary">
           Le mouvement du {confirmDeleteMove ? formatDateFR(confirmDeleteMove.date) : ''} (
           {confirmDeleteMove ? fcfa(confirmDeleteMove.amountFcfa) : ''}) sera supprimé.
         </p>
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={() => setConfirmDeleteMove(null)}>Annuler</Button>
-          <Button onClick={() => void deleteMove()}>Supprimer</Button>
-        </div>
       </Modal>
 
-      <Modal open={confirmDeleteCount !== null} onClose={() => setConfirmDeleteCount(null)} title="Supprimer le comptage ?">
-        <p className="text-sm text-secondary mb-5">
+      <Modal
+        open={confirmDeleteCount !== null}
+        onClose={() => setConfirmDeleteCount(null)}
+        title="Supprimer le comptage ?"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setConfirmDeleteCount(null)}>Annuler</Button>
+            <Button type="button" onClick={() => void deleteCount()}>Supprimer</Button>
+          </div>
+        }
+      >
+        <p className="text-sm text-secondary">
           Le comptage du {confirmDeleteCount ? formatDateFR(confirmDeleteCount.date) : ''} sera supprimé.
         </p>
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={() => setConfirmDeleteCount(null)}>Annuler</Button>
-          <Button onClick={() => void deleteCount()}>Supprimer</Button>
-        </div>
       </Modal>
     </div>
   )

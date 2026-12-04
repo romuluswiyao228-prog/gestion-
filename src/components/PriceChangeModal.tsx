@@ -96,8 +96,18 @@ export function PriceChangeModal({ open, onClose, bandId, channel: channelPreset
       open={open}
       onClose={onClose}
       title={editing ? 'Modifier le prix' : 'Changer le prix'}
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="outline" onClick={onClose}>
+            Annuler
+          </Button>
+          <Button type="submit" form="price-change-form">
+            {editing ? 'Enregistrer' : 'Enregistrer le prix'}
+          </Button>
+        </div>
+      }
     >
-      <form onSubmit={(e) => void save(e)} className="flex flex-col gap-4" noValidate>
+      <form id="price-change-form" onSubmit={(e) => void save(e)} className="flex flex-col gap-4" noValidate>
         <div className="flex flex-col gap-1.5">
           <label htmlFor="pc-band" className="text-sm font-semibold">
             Bande
@@ -165,12 +175,6 @@ export function PriceChangeModal({ open, onClose, bandId, channel: channelPreset
             {error}
           </p>
         ) : null}
-        <div className="flex justify-end gap-2 mt-2">
-          <Button type="button" variant="outline" onClick={onClose}>
-            Annuler
-          </Button>
-          <Button type="submit">{editing ? 'Enregistrer' : 'Enregistrer le prix'}</Button>
-        </div>
       </form>
     </Modal>
   )

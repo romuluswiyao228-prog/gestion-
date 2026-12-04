@@ -346,8 +346,18 @@ export function ClientsPage() {
         open={modal.open}
         onClose={() => setModal({ open: false, client: null })}
         title={modal.client ? 'Modifier le client' : 'Nouveau client'}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setModal({ open: false, client: null })}>
+              Annuler
+            </Button>
+            <Button type="submit" form="client-form">
+              {modal.client ? 'Enregistrer' : 'Créer'}
+            </Button>
+          </div>
+        }
       >
-        <form onSubmit={(e) => void save(e)} className="flex flex-col gap-4" noValidate>
+        <form id="client-form" onSubmit={(e) => void save(e)} className="flex flex-col gap-4" noValidate>
           <Field
             label="Nom"
             value={form.name}
@@ -397,12 +407,6 @@ export function ClientsPage() {
             value={form.note}
             onChange={(e) => setForm({ ...form, note: e.target.value })}
           />
-          <div className="flex justify-end gap-2 mt-2">
-            <Button type="button" variant="outline" onClick={() => setModal({ open: false, client: null })}>
-              Annuler
-            </Button>
-            <Button type="submit">{modal.client ? 'Enregistrer' : 'Créer'}</Button>
-          </div>
         </form>
       </Modal>
 
@@ -411,9 +415,31 @@ export function ClientsPage() {
         open={ficheClient !== null}
         onClose={() => setFiche(null)}
         title={ficheClient ? `Fiche — ${ficheClient.name}` : ''}
+        footer={
+          ficheClient ? (
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" className="!py-1.5 text-xs" onClick={() => openEdit(ficheClient)}>
+                Modifier
+              </Button>
+              <Button type="button" variant="outline" className="!py-1.5 text-xs" onClick={() => void toggleArchive(ficheClient)}>
+                {ficheClient.archived ? 'Réactiver' : 'Archiver'}
+              </Button>
+              {salesOf(ficheClient.id).length === 0 ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="!py-1.5 text-xs"
+                  onClick={() => setConfirmDelete(ficheClient)}
+                >
+                  Supprimer
+                </Button>
+              ) : null}
+            </div>
+          ) : undefined
+        }
       >
         {ficheClient && ficheBalance ? (
-          <div className="flex flex-col gap-4 max-h-[70vh] overflow-y-auto pr-1">
+          <div className="flex flex-col gap-4">
             <div className="flex flex-wrap gap-2">
               <Chip>{CLIENT_TYPE_LABEL[ficheClient.type]}</Chip>
               <Chip>{SETTLEMENT_LABEL[ficheClient.settlement]}</Chip>
@@ -495,24 +521,6 @@ export function ClientsPage() {
                 </ul>
               )}
             </div>
-
-            <div className="flex flex-wrap gap-2 pt-2 border-t" style={{ borderColor: 'var(--glass-border)' }}>
-              <Button variant="outline" className="!py-1.5 text-xs" onClick={() => openEdit(ficheClient)}>
-                Modifier
-              </Button>
-              <Button variant="outline" className="!py-1.5 text-xs" onClick={() => void toggleArchive(ficheClient)}>
-                {ficheClient.archived ? 'Réactiver' : 'Archiver'}
-              </Button>
-              {salesOf(ficheClient.id).length === 0 ? (
-                <Button
-                  variant="outline"
-                  className="!py-1.5 text-xs"
-                  onClick={() => setConfirmDelete(ficheClient)}
-                >
-                  Supprimer
-                </Button>
-              ) : null}
-            </div>
           </div>
         ) : null}
       </Modal>
@@ -531,16 +539,20 @@ export function ClientsPage() {
         open={confirmDelete !== null}
         onClose={() => setConfirmDelete(null)}
         title="Supprimer le client ?"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setConfirmDelete(null)}>
+              Annuler
+            </Button>
+            <Button type="button" onClick={() => void deleteClient()}>
+              Supprimer
+            </Button>
+          </div>
+        }
       >
-        <p className="text-sm text-secondary mb-5">
+        <p className="text-sm text-secondary">
           « {confirmDelete?.name} » sera définitivement supprimé. Cette action est irréversible.
         </p>
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={() => setConfirmDelete(null)}>
-            Annuler
-          </Button>
-          <Button onClick={() => void deleteClient()}>Supprimer</Button>
-        </div>
       </Modal>
     </div>
   )

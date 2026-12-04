@@ -720,17 +720,23 @@ export function DepensesPage() {
             />
           </div>
           {exError ? <p className="text-xs font-medium" style={{ color: 'var(--danger)' }} role="alert">{exError}</p> : null}
-          <div className="flex justify-end gap-2 mt-2 max-md:hidden">
-            <Button type="button" variant="outline" onClick={() => setExpModal({ open: false, expense: null })}>Annuler</Button>
-            <Button type="submit">Enregistrer</Button>
-          </div>
         </form>
       </Modal>
 
       {/* Modale échéance */}
-      <Modal open={dueModal !== null} onClose={() => setDueModal(null)} title="Enregistrer cette dépense">
+      <Modal
+        open={dueModal !== null}
+        onClose={() => setDueModal(null)}
+        title="Enregistrer cette dépense"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setDueModal(null)}>Annuler</Button>
+            <Button type="submit" form="due-expense-form">Enregistrer</Button>
+          </div>
+        }
+      >
         {dueModal ? (
-          <form onSubmit={(e) => void postDue(e)} className="flex flex-col gap-4" noValidate>
+          <form id="due-expense-form" onSubmit={(e) => void postDue(e)} className="flex flex-col gap-4" noValidate>
             <p className="text-sm text-secondary">
               {catName(dueModal.categoryId)} · échéance {formatDateFR(dueModal.nextDueOn ?? '')}
             </p>
@@ -745,10 +751,6 @@ export function DepensesPage() {
               required
             />
             {dueError ? <p className="text-xs font-medium" style={{ color: 'var(--danger)' }} role="alert">{dueError}</p> : null}
-            <div className="flex justify-end gap-2 mt-2">
-              <Button type="button" variant="outline" onClick={() => setDueModal(null)}>Annuler</Button>
-              <Button type="submit">Enregistrer</Button>
-            </div>
           </form>
         ) : null}
       </Modal>
@@ -758,35 +760,49 @@ export function DepensesPage() {
         open={catModal.open}
         onClose={() => setCatModal({ open: false, category: null })}
         title={catModal.category ? 'Renommer la catégorie' : 'Créer une catégorie'}
-      >
-        <form onSubmit={(e) => void saveCategory(e)} className="flex flex-col gap-4" noValidate>
-          <Field label="Nom" value={catNameInput} onChange={(e) => setCatNameInput(e.target.value)} error={catError} required />
-          <div className="flex justify-end gap-2 mt-2">
+        footer={
+          <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setCatModal({ open: false, category: null })}>Annuler</Button>
-            <Button type="submit">{catModal.category ? 'Enregistrer' : 'Créer'}</Button>
+            <Button type="submit" form="category-form">{catModal.category ? 'Enregistrer' : 'Créer'}</Button>
           </div>
+        }
+      >
+        <form id="category-form" onSubmit={(e) => void saveCategory(e)} className="flex flex-col gap-4" noValidate>
+          <Field label="Nom" value={catNameInput} onChange={(e) => setCatNameInput(e.target.value)} error={catError} required />
         </form>
       </Modal>
 
       {/* Confirmations */}
-      <Modal open={confirmDeleteExp !== null} onClose={() => setConfirmDeleteExp(null)} title="Supprimer la dépense ?">
-        <p className="text-sm text-secondary mb-5">
+      <Modal
+        open={confirmDeleteExp !== null}
+        onClose={() => setConfirmDeleteExp(null)}
+        title="Supprimer la dépense ?"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setConfirmDeleteExp(null)}>Annuler</Button>
+            <Button type="button" onClick={() => void deleteExpense()}>Supprimer</Button>
+          </div>
+        }
+      >
+        <p className="text-sm text-secondary">
           La dépense du {confirmDeleteExp ? formatDateFR(confirmDeleteExp.date) : ''} (
           {confirmDeleteExp ? fcfa(confirmDeleteExp.amountFcfa) : ''}) sera supprimée.
         </p>
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={() => setConfirmDeleteExp(null)}>Annuler</Button>
-          <Button onClick={() => void deleteExpense()}>Supprimer</Button>
-        </div>
       </Modal>
-      <Modal open={confirmDeleteCat !== null} onClose={() => setConfirmDeleteCat(null)} title="Supprimer la catégorie ?">
-        <p className="text-sm text-secondary mb-5">
+      <Modal
+        open={confirmDeleteCat !== null}
+        onClose={() => setConfirmDeleteCat(null)}
+        title="Supprimer la catégorie ?"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setConfirmDeleteCat(null)}>Annuler</Button>
+            <Button type="button" onClick={() => void deleteCategory()}>Supprimer</Button>
+          </div>
+        }
+      >
+        <p className="text-sm text-secondary">
           « {confirmDeleteCat?.name} » sera supprimée. Seules les catégories inutilisées peuvent être supprimées.
         </p>
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={() => setConfirmDeleteCat(null)}>Annuler</Button>
-          <Button onClick={() => void deleteCategory()}>Supprimer</Button>
-        </div>
       </Modal>
     </div>
   )

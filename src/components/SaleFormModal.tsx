@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Button } from './ui/Button'
+import { EmptyState } from './ui/EmptyState'
 import { Field } from './ui/Field'
 import { Modal } from './ui/Modal'
 import { Segmented } from './ui/Segmented'
@@ -62,6 +64,7 @@ export function SaleFormModal({ open, onClose, sale, onDefinePrice }: SaleFormMo
     settings,
   } = useData()
   const { push } = useToast()
+  const navigate = useNavigate()
   const today = todayISO()
   const ept = settings.eggsPerTray
   const editing = sale ?? null
@@ -285,21 +288,40 @@ export function SaleFormModal({ open, onClose, sale, onDefinePrice }: SaleFormMo
         onClose={onClose}
         title={editing ? 'Modifier la vente' : 'Nouvelle vente'}
         footer={
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-sm tabular-nums min-w-0">
-              Total <span className="font-bold">{fcfa(total)}</span>
-            </p>
-            <div className="flex gap-2 shrink-0">
-              <Button type="button" variant="outline" onClick={onClose}>
-                Annuler
-              </Button>
-              <Button type="button" onClick={() => formRef.current?.requestSubmit()}>
-                {editing ? 'Enregistrer' : oversellBands.length > 0 ? 'Enregistrer quand même' : 'Enregistrer'}
-              </Button>
+          bands.length > 0 ? (
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-sm tabular-nums min-w-0">
+                Total <span className="font-bold">{fcfa(total)}</span>
+              </p>
+              <div className="flex gap-2 shrink-0">
+                <Button type="button" variant="outline" onClick={onClose}>
+                  Annuler
+                </Button>
+                <Button type="button" onClick={() => formRef.current?.requestSubmit()}>
+                  {editing ? 'Enregistrer' : oversellBands.length > 0 ? 'Enregistrer quand même' : 'Enregistrer'}
+                </Button>
+              </div>
             </div>
-          </div>
+          ) : undefined
         }
       >
+        {bands.length === 0 ? (
+          <EmptyState
+            title="Aucune bande"
+            message="Créez d’abord une bande pour pouvoir enregistrer une vente."
+            action={
+              <Button
+                type="button"
+                onClick={() => {
+                  onClose()
+                  navigate('/bandes?action=new')
+                }}
+              >
+                Créer une bande
+              </Button>
+            }
+          />
+        ) : (
         <form ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
           <div className="grid grid-cols-2 gap-3">
             <Field
@@ -549,20 +571,6 @@ export function SaleFormModal({ open, onClose, sale, onDefinePrice }: SaleFormMo
             value={note}
             onChange={(e) => setNote(e.target.value)}
           />
-
-          <div className="flex flex-wrap items-center justify-between gap-3 max-md:hidden">
-            <p className="text-lg font-bold tabular-nums">
-              Total : {fcfa(total)}
-            </p>
-            <div className="flex gap-2">
-              <Button type="button" variant="outline" onClick={onClose}>
-                Annuler
-              </Button>
-              <Button type="submit">
-                {editing ? 'Enregistrer' : oversellBands.length > 0 ? 'Enregistrer quand même' : 'Enregistrer'}
-              </Button>
-            </div>
-          </div>
           {error ? (
             <p className="text-xs font-medium" style={{ color: 'var(--danger)' }} role="alert">
               {error}
@@ -574,26 +582,35 @@ export function SaleFormModal({ open, onClose, sale, onDefinePrice }: SaleFormMo
             </p>
           ) : null}
         </form>
+        )}
       </Modal>
 
       {/* Confirmation dépassement de stock */}
-      <Modal open={confirmOversell} onClose={() => setConfirmOversell(false)} title="Stock insuffisant">
+      <Modal
+        open={confirmOversell}
+        onClose={() => setConfirmOversell(false)}
+        title="Stock insuffisant"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setConfirmOversell(false)}>
+              Annuler
+            </Button>
+            <Button type="button" onClick={() => void doSave()}>
+              Enregistrer quand même
+            </Button>
+          </div>
+        }
+      >
         <p className="text-sm text-secondary mb-2">
           La vente dépasse le stock disponible :
         </p>
-        <ul className="text-sm mb-5 flex flex-col gap-1">
+        <ul className="text-sm flex flex-col gap-1">
           {oversellBands.map((o) => (
             <li key={o.bandId}>
               {bandName(o.bandId)} : il reste {formatPO(o.stock, ept)}
             </li>
           ))}
         </ul>
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={() => setConfirmOversell(false)}>
-            Annuler
-          </Button>
-          <Button onClick={() => void doSave()}>Enregistrer quand même</Button>
-        </div>
       </Modal>
     </>
   )

@@ -6,6 +6,8 @@ import { useTheme } from '../theme-context'
 import { MOBILE_MAIN_PATHS, MOBILE_QUICK_ACTIONS, NAV_ITEMS, NAV_SECTIONS, NAV_SETTINGS, QUICK_ACTIONS, navLabel } from '../navItems'
 import { CommandPalette } from './ui/CommandPalette'
 import { Sheet } from './ui/Sheet'
+import { Button } from './ui/Button'
+import { GlassCard } from './ui/GlassCard'
 import { addDays, todayISO } from '../lib/dates'
 import {
   IconDashboard,
@@ -32,7 +34,7 @@ function linkStyle(isActive: boolean) {
 
 export function Layout() {
   const { logout, user } = useAuth()
-  const { settings } = useData()
+  const { settings, error: dataError, retry } = useData()
   const { theme, toggle } = useTheme()
   const location = useLocation()
   const navigate = useNavigate()
@@ -40,6 +42,19 @@ export function Layout() {
   const [fabOpen, setFabOpen] = useState(false)
   const [plusOpen, setPlusOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
+  const [online, setOnline] = useState(() => navigator.onLine)
+
+  // Point « En ligne / Hors ligne » discret dans l'en-tête.
+  useEffect(() => {
+    const up = () => setOnline(true)
+    const down = () => setOnline(false)
+    window.addEventListener('online', up)
+    window.addEventListener('offline', down)
+    return () => {
+      window.removeEventListener('online', up)
+      window.removeEventListener('offline', down)
+    }
+  }, [])
 
   // Clavier virtuel : masque la barre du bas / le bouton + et garde le
   // champ actif visible.
@@ -224,7 +239,7 @@ export function Layout() {
       <div className="flex-1 flex flex-col min-w-0">
         {/* En-tête collant : ordinateur = flou ; téléphone = opaque, 56 px */}
         <header
-          className="mobile-header sticky top-0 z-30 flex items-center gap-2 px-4 md:px-8 h-14 md:h-16 shrink-0 pt-[env(safe-area-inset-top,0px)]"
+          className="mobile-header sticky top-0 z-[var(--z-header)] flex items-center gap-2 px-4 md:px-8 h-14 md:h-16 shrink-0 pt-[env(safe-area-inset-top,0px)]"
           style={{
             background: 'color-mix(in srgb, var(--bg) 88%, transparent)',
             backdropFilter: 'blur(12px)',
@@ -233,6 +248,17 @@ export function Layout() {
           }}
         >
           <h1 className="text-[22px] md:text-2xl font-bold tracking-tight flex-1 min-w-0 truncate">{title}</h1>
+          <span
+            className="inline-flex items-center gap-1.5 text-[11px] text-secondary shrink-0"
+            title={online ? 'En ligne' : 'Hors ligne'}
+            aria-label={online ? 'En ligne' : 'Hors ligne'}
+          >
+            <span
+              className="inline-block w-1.5 h-1.5 rounded-full"
+              style={{ background: online ? '#7ac74f' : 'var(--danger)' }}
+            />
+            <span className="hidden sm:inline">{online ? 'En ligne' : 'Hors ligne'}</span>
+          </span>
           <button
             type="button"
             className="btn btn-outline md:hidden"
@@ -273,14 +299,22 @@ export function Layout() {
         <main
           className="flex-1 px-4 md:px-8 pt-4 pb-[calc(var(--mobile-nav-h)+env(safe-area-inset-bottom)+20px)] md:pb-10"
         >
-          <Outlet />
+          {dataError ? (
+            <GlassCard className="p-10 flex flex-col items-center text-center gap-4 max-w-lg mx-auto mt-10">
+              <h2 className="text-lg font-bold">Erreur de chargement</h2>
+              <p className="text-sm text-secondary whitespace-pre-wrap">{dataError}</p>
+              <Button onClick={retry}>Réessayer</Button>
+            </GlassCard>
+          ) : (
+            <Outlet />
+          )}
         </main>
       </div>
 
       {/* Bouton d'actions rapides — flotte au-dessus de la barre */}
       <button
         type="button"
-        className="mobile-fab md:hidden fixed right-4 z-40 rounded-full shadow-lg"
+        className="mobile-fab md:hidden fixed right-4 z-[var(--z-bottom-bar)] rounded-full shadow-lg"
         style={{
           bottom: 'calc(var(--mobile-nav-h) + env(safe-area-inset-bottom, 0px) + 16px)',
           width: 56,
@@ -300,7 +334,7 @@ export function Layout() {
 
       {/* Barre de navigation — téléphone : 4 pages principales + Plus, opaque */}
       <nav
-        className="mobile-nav md:hidden fixed bottom-0 left-0 right-0 z-40 border-t"
+        className="mobile-nav md:hidden fixed bottom-0 left-0 right-0 z-[var(--z-bottom-bar)] border-t"
         style={{
           background: 'var(--bg)',
           borderColor: 'var(--glass-border)',
@@ -417,7 +451,8 @@ export function Layout() {
       {/* Feuille compte : email + déconnexion */}
       <Sheet open={accountOpen} onClose={() => setAccountOpen(false)} title="Compte">
         <div className="flex flex-col gap-3 px-1">
-          <p className="text-sm text-secondary break-all">{user?.email ?? ''}</p>
+          <p className="text-sm font-semibold">{user?.name ?? user?.email ?? ''}</p>
+          <p className="text-xs text-secondary break-all -mt-2">{user?.email ?? ''}</p>
           <button
             type="button"
             className="btn btn-outline w-full"

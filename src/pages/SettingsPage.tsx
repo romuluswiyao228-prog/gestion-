@@ -9,8 +9,33 @@ import { useToast } from '../components/ui/toast-context'
 import { useData } from '../data/hooks'
 import { useTheme } from '../theme-context'
 import { formatDateFR, todayISO } from '../lib/dates'
+import { dataMode } from '../lib/supabase'
 
 const BACKUP_KEY = 'farm-manager:last-backup'
+
+/** Libellés français des collections pour le résumé d'import. */
+const COLLECTION_LABELS: Record<string, string> = {
+  bands: 'Bandes',
+  productionEntries: 'Saisies de production',
+  eggMovements: 'Mouvements d’œufs',
+  clients: 'Clients',
+  sales: 'Ventes',
+  saleLines: 'Lignes de vente',
+  payments: 'Encaissements',
+  paymentAllocations: 'Répartitions de paiement',
+  expenseCategories: 'Catégories de dépenses',
+  expenses: 'Dépenses',
+  cashMovements: 'Mouvements de caisse',
+  cashCounts: 'Comptages de caisse',
+  farmEvents: 'Événements',
+  headcountChanges: 'Historique des effectifs',
+  priceChanges: 'Historique des prix',
+  supplyItems: 'Articles de stock',
+  supplyMovements: 'Mouvements de stock',
+  reminders: 'Rappels',
+  incubations: 'Incubations',
+  settings: 'Paramètres',
+}
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>
@@ -37,9 +62,11 @@ export function SettingsPage() {
     }
   })
   const fileRef = useRef<HTMLInputElement>(null)
-  const [restoreSummary, setRestoreSummary] = useState<string | null>(null)
+  const [restoreSummary, setRestoreSummary] = useState<string[] | null>(null)
   const [restoreError, setRestoreError] = useState('')
   const [pendingRestore, setPendingRestore] = useState<unknown>(null)
+  const [importing, setImporting] = useState(false)
+  const [importProgress, setImportProgress] = useState<{ done: number; total: number } | null>(null)
 
   useEffect(() => {
     setFarmName(settings.farmName)
@@ -125,9 +152,9 @@ export function SettingsPage() {
         return
       }
       const counts = Object.entries(parsed.data)
-        .filter(([, v]) => Array.isArray(v))
-        .map(([k, v]) => `${k} : ${(v as unknown[]).length}`)
-      setRestoreSummary(counts.join(' · '))
+        .filter(([, v]) => Array.isArray(v) && (v as unknown[]).length > 0)
+        .map(([k, v]) => `${COLLECTION_LABELS[k] ?? k} : ${(v as unknown[]).length}`)
+      setRestoreSummary(counts.length > 0 ? counts : ['Aucune donnée dans ce fichier.'])
       setPendingRestore(parsed)
     } catch {
       setRestoreError('Impossible de lire ce fichier (JSON invalide).')
@@ -135,19 +162,46 @@ export function SettingsPage() {
   }
 
   const confirmRestore = async () => {
-    if (!store || pendingRestore === null) return
+    if (!store || pendingRestore === null || importing) return
+    setImporting(true)
+    setImportProgress({ done: 0, total: 0 })
+    setRestoreError('')
     try {
-      await store.importBackup(pendingRestore)
+      await store.importBackup(pendingRestore, (done, total) =>
+        setImportProgress({ done, total }),
+      )
       setPendingRestore(null)
       setRestoreSummary(null)
       push('Sauvegarde restaurée', 'success')
     } catch (err) {
       setRestoreError(err instanceof Error ? err.message : 'Restauration impossible.')
+    } finally {
+      setImporting(false)
+      setImportProgress(null)
     }
   }
 
   return (
     <div className="flex flex-col gap-5 max-w-2xl">
+      <Reveal delay={0}>
+        <GlassCard className="p-6">
+          <h2 className="font-bold text-lg mb-4">Données</h2>
+          <p className="text-sm">
+            <span
+              className="inline-block w-2 h-2 rounded-full mr-2 align-middle"
+              style={{ background: dataMode() === 'supabase' ? '#7ac74f' : 'var(--text-secondary)' }}
+              aria-hidden="true"
+            />
+            {dataMode() === 'supabase' ? 'Connecté à Supabase' : 'Mode local'}
+          </p>
+          <p className="text-xs text-secondary mt-1">
+            {dataMode() === 'supabase'
+              ? 'Les données sont partagées entre tous les appareils connectés.'
+              : 'Les données sont stockées dans ce navigateur uniquement.'}
+          </p>
+        </GlassCard>
+      </Reveal>
+
       <Reveal delay={0}>
         <GlassCard className="p-6">
           <h2 className="font-bold text-lg mb-4">Général</h2>
@@ -247,11 +301,50 @@ export function SettingsPage() {
             {restoreSummary ? (
               <div className="rounded-xl p-3 text-sm" style={{ border: '1px solid var(--glass-border)' }}>
                 <p className="font-semibold mb-1">Contenu du fichier :</p>
-                <p className="text-secondary text-xs">{restoreSummary}</p>
-                <p className="mt-2 font-medium">Toutes les données actuelles seront remplacées.</p>
+                <ul className="text-secondary text-xs list-disc pl-4">
+                  {restoreSummary.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+                <p className="mt-2 font-medium">
+                  {dataMode() === 'supabase'
+                    ? 'Les données existantes avec le même identifiant seront mises à jour, les autres ajoutées.'
+                    : 'Toutes les données actuelles seront remplacées.'}
+                </p>
+                {importProgress ? (
+                  <div className="mt-3">
+                    <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--glass-bg-strong)' }}>
+                      <div
+                        className="h-full rounded-full transition-all"
+                        style={{
+                          width: importProgress.total > 0
+                            ? `${Math.round((importProgress.done / importProgress.total) * 100)}%`
+                            : '100%',
+                          background: 'var(--accent)',
+                        }}
+                      />
+                    </div>
+                    <p className="text-xs text-secondary mt-1">
+                      Import en cours… {importProgress.done}/{importProgress.total || '…'} lignes
+                    </p>
+                  </div>
+                ) : null}
                 <div className="flex gap-2 mt-3">
-                  <Button className="!py-1.5 text-xs" onClick={() => void confirmRestore()}>Confirmer la restauration</Button>
-                  <Button variant="outline" className="!py-1.5 text-xs" onClick={() => { setPendingRestore(null); setRestoreSummary(null) }}>Annuler</Button>
+                  <Button
+                    className="!py-1.5 text-xs"
+                    onClick={() => void confirmRestore()}
+                    disabled={importing}
+                  >
+                    {importing ? 'Import en cours…' : 'Confirmer la restauration'}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="!py-1.5 text-xs"
+                    disabled={importing}
+                    onClick={() => { setPendingRestore(null); setRestoreSummary(null); setImportProgress(null) }}
+                  >
+                    Annuler
+                  </Button>
                 </div>
               </div>
             ) : null}

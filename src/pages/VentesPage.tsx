@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Reveal } from '../components/Reveal'
 import { PaymentModal } from '../components/PaymentModal'
 import { PriceChangeModal } from '../components/PriceChangeModal'
@@ -69,6 +69,7 @@ export function VentesPage() {
     settings,
   } = useData()
   const { push } = useToast()
+  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const today = todayISO()
   const ept = settings.eggsPerTray
@@ -480,11 +481,24 @@ export function VentesPage() {
               {filteredSales.length === 0 ? (
                 <EmptyState
                   title="Aucune vente sur cette période"
-                  message="Enregistrez votre première vente pour suivre les encaissements et le stock."
+                  message={
+                    bands.length === 0
+                      ? 'Créez d’abord une bande pour pouvoir enregistrer une vente.'
+                      : 'Enregistrez votre première vente pour suivre les encaissements et le stock.'
+                  }
                   action={
-                    <Button onClick={() => setSaleModal({ open: true, sale: null })} className="!py-1.5 text-xs">
-                      Nouvelle vente
-                    </Button>
+                    bands.length === 0 ? (
+                      <Button
+                        onClick={() => navigate('/bandes?action=new')}
+                        className="!py-1.5 text-xs"
+                      >
+                        Créer une bande
+                      </Button>
+                    ) : (
+                      <Button onClick={() => setSaleModal({ open: true, sale: null })} className="!py-1.5 text-xs">
+                        Nouvelle vente
+                      </Button>
+                    )
                   }
                 />
               ) : (
@@ -843,37 +857,49 @@ export function VentesPage() {
         />
       ) : null}
 
-      <Modal open={confirmDelete !== null} onClose={() => setConfirmDelete(null)} title="Supprimer la vente ?">
-        <p className="text-sm text-secondary mb-5">
+      <Modal
+        open={confirmDelete !== null}
+        onClose={() => setConfirmDelete(null)}
+        title="Supprimer la vente ?"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setConfirmDelete(null)}>
+              Annuler
+            </Button>
+            <Button type="button" onClick={() => void deleteSale()}>
+              Supprimer
+            </Button>
+          </div>
+        }
+      >
+        <p className="text-sm text-secondary">
           La vente du {confirmDelete ? formatDateFR(confirmDelete.date) : ''} sera supprimée : ses
           lignes, ses mouvements d’œufs (le stock remontera) et ses répartitions d’encaissement
           seront retirés.
         </p>
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={() => setConfirmDelete(null)}>
-            Annuler
-          </Button>
-          <Button onClick={() => void deleteSale()}>Supprimer</Button>
-        </div>
       </Modal>
 
       <Modal
         open={confirmDeletePrice !== null}
         onClose={() => setConfirmDeletePrice(null)}
         title="Supprimer ce changement de prix ?"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setConfirmDeletePrice(null)}>
+              Annuler
+            </Button>
+            <Button type="button" onClick={() => void deletePrice()}>
+              Supprimer
+            </Button>
+          </div>
+        }
       >
-        <p className="text-sm text-secondary mb-5">
+        <p className="text-sm text-secondary">
           Le prix {confirmDeletePrice ? fcfa(confirmDeletePrice.priceFcfa) : ''} pour{' '}
           {confirmDeletePrice ? bandName(confirmDeletePrice.bandId) : ''} (
           {confirmDeletePrice ? CHANNEL_LABEL[confirmDeletePrice.channel].toLowerCase() : ''}) sera
           retiré de l’historique.
         </p>
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={() => setConfirmDeletePrice(null)}>
-            Annuler
-          </Button>
-          <Button onClick={() => void deletePrice()}>Supprimer</Button>
-        </div>
       </Modal>
     </div>
   )

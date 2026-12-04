@@ -96,9 +96,14 @@ export function useCollection<C extends CollectionName>(
   useEffect(() => {
     if (!store) return
     let active = true
-    void store.list(name).then((data) => {
-      if (active) setItems(data)
-    })
+    void store
+      .list(name)
+      .then((data) => {
+        if (active) setItems(data)
+      })
+      .catch(() => {
+        // L'erreur est déjà signalée par le store (toast) ; on garde les données actuelles.
+      })
     // Mises à jour « live » limitées à une par seconde (timer trailing).
     const unsub = store.subscribe(name, (data) => {
       pending.current = data as Db[C]

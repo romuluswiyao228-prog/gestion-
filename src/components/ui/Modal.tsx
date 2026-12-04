@@ -1,52 +1,141 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { Button } from './Button'
+import { useDialogOverlay } from './useDialogOverlay'
 
 interface ModalProps {
   open: boolean
   onClose: () => void
   title: string
   children: ReactNode
-  /** Pied fixe visible sur téléphone (ex. boutons Enregistrer / Annuler). */
+  /** Pied fixe visible sans défiler (ex. boutons Annuler / Enregistrer). */
   footer?: ReactNode
+  /** Indique explicitement que des champs ont été modifiés (en plus du suivi auto). */
+  dirty?: boolean
 }
 
-export function Modal({ open, onClose, title, children, footer }: ModalProps) {
-  useEffect(() => {
-    if (!open) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+export function Modal({ open, onClose, title, children, footer, dirty = false }: ModalProps) {
+  const titleId = useId()
+  const panelRef = useRef<HTMLDivElement>(null)
+  const continueBtnRef = useRef<HTMLButtonElement>(null)
+  const [autoDirty, setAutoDirty] = useState(false)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
 
-  if (!open) return null
-  return (
+  useEffect(() => {
+    if (!open) {
+      setAutoDirty(false)
+      setConfirmDiscard(false)
+    }
+  }, [open])
+
+  const isDirty = dirty || autoDirty
+
+  const requestClose = () => {
+    if (confirmDiscard) {
+      setConfirmDiscard(false)
+      return
+    }
+    if (isDirty) {
+      setConfirmDiscard(true)
+      window.requestAnimationFrame(() => {
+        continueBtnRef.current?.focus({ preventScroll: true })
+      })
+      return
+    }
+    onClose()
+  }
+
+  useDialogOverlay({
+    open,
+    panelRef,
+    onEscape: requestClose,
+  })
+
+  if (!open || typeof document === 'undefined') return null
+
+  const markDirtyFromInteraction = (e: React.SyntheticEvent<HTMLElement>) => {
+    if (!e.isTrusted) return
+    setAutoDirty(true)
+  }
+
+  const onBodyClickCapture = (e: React.MouseEvent<HTMLElement>) => {
+    if (!e.isTrusted) return
+    const target = e.target as HTMLElement | null
+    if (!target) return
+    const btn = target.closest('button[role="radio"], button[role="checkbox"], button[role="switch"]')
+    if (btn) setAutoDirty(true)
+  }
+
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 md:flex md:items-center md:justify-center md:p-4"
+      className="modal-overlay"
       role="dialog"
       aria-modal="true"
-      aria-label={title}
+      aria-labelledby={titleId}
     >
-      <div className="sheet-scrim" onClick={onClose} aria-hidden="true" />
-      {/* Téléphone : feuille qui monte du bas ; ordinateur : fenêtre centrée */}
-      <div className="sheet w-full md:static md:max-w-md md:w-full md:glass-strong md:rounded-2xl md:p-6 md:toast-in">
-        <div className="sheet-handle md:hidden" aria-hidden="true" />
-        <div className="flex items-center justify-between px-4 md:px-0 pt-1 md:pt-0 pb-3 shrink-0">
-          <h2 className="text-lg font-bold">{title}</h2>
+      <div className="modal-backdrop" onClick={requestClose} aria-hidden="true" />
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        className="modal-panel"
+      >
+        <div className="sheet-handle sm:hidden" aria-hidden="true" />
+        <div className="modal-header">
+          <h2 id={titleId} className="text-lg font-bold min-w-0 truncate">
+            {title}
+          </h2>
           <button
             type="button"
-            className="btn btn-outline !px-3 !py-1"
-            onClick={onClose}
+            className="btn btn-outline !px-3 !py-1 shrink-0"
+            onClick={requestClose}
             aria-label="Fermer"
           >
-            ✕
+            ×
           </button>
         </div>
-        <div className="sheet-body md:overflow-visible px-4 md:px-0 pb-4 md:pb-0">
+
+        {confirmDiscard ? (
+          <div
+            className="mx-4 sm:mx-6 mb-3 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 text-sm"
+            style={{
+              border: '1px solid var(--glass-border)',
+              background: 'var(--glass-bg)',
+            }}
+            role="alert"
+          >
+            <span className="font-medium">Abandonner les modifications ?</span>
+            <div className="flex gap-2">
+              <Button
+                ref={continueBtnRef}
+                type="button"
+                variant="outline"
+                className="!py-1.5 !px-3 text-xs"
+                onClick={() => setConfirmDiscard(false)}
+              >
+                Continuer
+              </Button>
+              <Button
+                type="button"
+                className="!py-1.5 !px-3 text-xs"
+                onClick={onClose}
+              >
+                Fermer
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
+        <div
+          className="modal-body"
+          onInputCapture={markDirtyFromInteraction}
+          onChangeCapture={markDirtyFromInteraction}
+          onClickCapture={onBodyClickCapture}
+        >
           {children}
         </div>
-        {footer ? <div className="sheet-footer md:hidden">{footer}</div> : null}
+        {footer ? <div className="modal-footer">{footer}</div> : null}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

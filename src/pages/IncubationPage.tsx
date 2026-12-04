@@ -271,8 +271,18 @@ export function IncubationPage() {
       </Reveal>
 
       {/* Modale démarrage */}
-      <Modal open={startOpen} onClose={() => setStartOpen(false)} title="Mettre en incubation">
-        <form onSubmit={(e) => void saveStart(e)} className="flex flex-col gap-4" noValidate>
+      <Modal
+        open={startOpen}
+        onClose={() => setStartOpen(false)}
+        title="Mettre en incubation"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setStartOpen(false)}>Annuler</Button>
+            <Button type="submit" form="inc-start-form">Démarrer</Button>
+          </div>
+        }
+      >
+        <form id="inc-start-form" onSubmit={(e) => void saveStart(e)} className="flex flex-col gap-4" noValidate>
           <div className="flex flex-col gap-1.5">
             <label htmlFor="st-band" className="text-sm font-semibold">Bande d’origine</label>
             <select id="st-band" className="field-input" value={stBand} onChange={(e) => setStBand(e.target.value)}>
@@ -302,34 +312,46 @@ export function IncubationPage() {
           <Field label="Durée d’incubation (jours)" type="number" inputMode="numeric" min={1} step={1} value={stDays} onChange={(e) => setStDays(e.target.value)} required />
           <Field label="Note (facultatif)" value={stNote} onChange={(e) => setStNote(e.target.value)} />
           {stError ? <p className="text-xs font-medium" style={{ color: 'var(--danger)' }} role="alert">{stError}</p> : null}
-          <div className="flex justify-end gap-2 mt-2">
-            <Button type="button" variant="outline" onClick={() => setStartOpen(false)}>Annuler</Button>
-            <Button type="submit">Démarrer</Button>
-          </div>
         </form>
       </Modal>
 
       {/* Modale mirage */}
-      <Modal open={mirageInc !== null} onClose={() => setMirageInc(null)} title="Enregistrer le mirage">
+      <Modal
+        open={mirageInc !== null}
+        onClose={() => setMirageInc(null)}
+        title="Enregistrer le mirage"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setMirageInc(null)}>Annuler</Button>
+            <Button type="submit" form="inc-mirage-form">Enregistrer</Button>
+          </div>
+        }
+      >
         {mirageInc ? (
-          <form onSubmit={(e) => void saveMirage(e)} className="flex flex-col gap-4" noValidate>
+          <form id="inc-mirage-form" onSubmit={(e) => void saveMirage(e)} className="flex flex-col gap-4" noValidate>
             <p className="text-sm text-secondary">
               {bandName(mirageInc.bandId)} · {mirageInc.eggsSet} œufs mis en incubation
             </p>
             <Field label="Œufs fertiles" type="number" inputMode="numeric" min={0} max={mirageInc.eggsSet} step={1} value={mirageCount} onChange={(e) => setMirageCount(e.target.value)} required />
             {mirageError ? <p className="text-xs font-medium" style={{ color: 'var(--danger)' }} role="alert">{mirageError}</p> : null}
-            <div className="flex justify-end gap-2 mt-2">
-              <Button type="button" variant="outline" onClick={() => setMirageInc(null)}>Annuler</Button>
-              <Button type="submit">Enregistrer</Button>
-            </div>
           </form>
         ) : null}
       </Modal>
 
       {/* Modale éclosion */}
-      <Modal open={hatchInc !== null} onClose={() => setHatchInc(null)} title="Enregistrer l’éclosion">
+      <Modal
+        open={hatchInc !== null}
+        onClose={() => setHatchInc(null)}
+        title="Enregistrer l’éclosion"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setHatchInc(null)}>Annuler</Button>
+            <Button type="submit" form="inc-hatch-form">Enregistrer</Button>
+          </div>
+        }
+      >
         {hatchInc ? (
-          <form onSubmit={(e) => void saveHatch(e)} className="flex flex-col gap-4" noValidate>
+          <form id="inc-hatch-form" onSubmit={(e) => void saveHatch(e)} className="flex flex-col gap-4" noValidate>
             <p className="text-sm text-secondary">
               {bandName(hatchInc.bandId)} · {hatchInc.eggsSet} œufs
               {hatchInc.fertileCount !== null ? ` · ${hatchInc.fertileCount} fertiles` : ''}
@@ -346,10 +368,6 @@ export function IncubationPage() {
               <p className="text-xs text-secondary">Effectif de la bande = nombre d’éclos saisi.</p>
             ) : null}
             {hatchError ? <p className="text-xs font-medium" style={{ color: 'var(--danger)' }} role="alert">{hatchError}</p> : null}
-            <div className="flex justify-end gap-2 mt-2">
-              <Button type="button" variant="outline" onClick={() => setHatchInc(null)}>Annuler</Button>
-              <Button type="submit">Enregistrer</Button>
-            </div>
           </form>
         ) : null}
       </Modal>

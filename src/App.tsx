@@ -19,9 +19,11 @@ import { VentesPage } from './pages/VentesPage'
 import { AuthProvider } from './auth'
 import { useAuth } from './auth-context'
 import { DataProvider } from './data/provider'
+import { PageErrorBoundary } from './components/PageErrorBoundary'
 import { PwaManager } from './components/PwaManager'
 import { ThemeProvider } from './theme'
 import { ToastProvider } from './components/ui/Toast'
+import { StoreErrorToasts } from './components/StoreErrorToasts'
 import { NAV_ITEMS } from './navItems'
 
 // Page lourde (rapports + graphiques) : chargée à la demande.
@@ -30,7 +32,14 @@ const ReportPage = lazy(() =>
 )
 
 function RequireAuth({ children }: { children: ReactNode }) {
-  const { user } = useAuth()
+  const { user, checking } = useAuth()
+  if (checking) {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center text-sm text-secondary">
+        Chargement…
+      </div>
+    )
+  }
   if (!user) return <Navigate to="/connexion" replace />
   return <>{children}</>
 }
@@ -42,6 +51,19 @@ function ReportFallback() {
       <Skeleton className="h-64" />
       <Skeleton className="h-48" />
     </div>
+  )
+}
+
+/** Chaque page est isolée : une erreur d'affichage n'affiche pas un écran vide. */
+function page(el: ReactNode) {
+  return <PageErrorBoundary>{el}</PageErrorBoundary>
+}
+
+function reportPage() {
+  return page(
+    <Suspense fallback={<ReportFallback />}>
+      <ReportPage />
+    </Suspense>,
   )
 }
 
@@ -60,6 +82,7 @@ export default function App() {
       <AuthProvider>
         <DataProvider>
           <ToastProvider>
+            <StoreErrorToasts />
             <LightModeAttribute />
             <PwaManager />
             <BrowserRouter>
@@ -73,26 +96,26 @@ export default function App() {
                   }
                 >
                   <Route index element={<Navigate to="/tableau-de-bord" replace />} />
-                  <Route path="/tableau-de-bord" element={<DashboardPage />} />
-                  <Route path="/bandes" element={<BandesPage />} />
-                  <Route path="/production" element={<ProductionPage />} />
-                  <Route path="/stocks" element={<StocksPage />} />
-                  <Route path="/ventes" element={<VentesPage />} />
-                  <Route path="/clients" element={<ClientsPage />} />
-                  <Route path="/depenses" element={<DepensesPage />} />
-                  <Route path="/caisse" element={<CaissePage />} />
-                  <Route path="/incubation" element={<IncubationPage />} />
-                  <Route path="/rappels" element={<RappelsPage />} />
-                  <Route path="/parametres" element={<SettingsPage />} />
-                  <Route path="/rapport" element={<Suspense fallback={<ReportFallback />}><ReportPage /></Suspense>} />
-                  <Route path="/rapports" element={<Suspense fallback={<ReportFallback />}><ReportPage /></Suspense>} />
+                  <Route path="/tableau-de-bord" element={page(<DashboardPage />)} />
+                  <Route path="/bandes" element={page(<BandesPage />)} />
+                  <Route path="/production" element={page(<ProductionPage />)} />
+                  <Route path="/stocks" element={page(<StocksPage />)} />
+                  <Route path="/ventes" element={page(<VentesPage />)} />
+                  <Route path="/clients" element={page(<ClientsPage />)} />
+                  <Route path="/depenses" element={page(<DepensesPage />)} />
+                  <Route path="/caisse" element={page(<CaissePage />)} />
+                  <Route path="/incubation" element={page(<IncubationPage />)} />
+                  <Route path="/rappels" element={page(<RappelsPage />)} />
+                  <Route path="/parametres" element={page(<SettingsPage />)} />
+                  <Route path="/rapport" element={reportPage()} />
+                  <Route path="/rapports" element={reportPage()} />
                   {NAV_ITEMS.filter(
                     (i) =>
                       !['/tableau-de-bord', '/parametres', '/bandes', '/production', '/stocks', '/ventes', '/clients', '/depenses', '/caisse', '/incubation', '/rappels', '/rapports'].includes(
                         i.to,
                       ),
                   ).map((item) => (
-                    <Route key={item.to} path={item.to.slice(1)} element={<PlaceholderPage />} />
+                    <Route key={item.to} path={item.to.slice(1)} element={page(<PlaceholderPage />)} />
                   ))}
                   <Route path="*" element={<Navigate to="/tableau-de-bord" replace />} />
                 </Route>

@@ -177,7 +177,7 @@ export interface DataStore {
   /** Export complet (sauvegarde JSON) : version + toutes les collections. */
   exportBackup(): Promise<unknown>
   /** Restaure une sauvegarde après validation de sa structure. */
-  importBackup(data: unknown): Promise<void>
+  importBackup(data: unknown, onProgress?: (done: number, total: number) => void): Promise<void>
   /** Abonnement aux mises à jour en direct d'une collection. */
   subscribe<C extends CollectionName>(
     collection: C,

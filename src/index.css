@@ -14,6 +14,14 @@
   --danger: #f87171;
   --radius: 18px;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Échelle unique de superposition (z-index) */
+  --z-content: 0;
+  --z-header: 40;
+  --z-bottom-bar: 50;
+  --z-backdrop: 1000;
+  --z-modal: 1010;
+  --z-dropdown: 1020;
+  --z-toast: 1100;
   /* Graphiques */
   --chart-general: #c8f542;
   --chart-grid: rgba(255, 255, 255, 0.08);
@@ -243,8 +251,8 @@ body::before {
   }
   to {
     opacity: 1;
-    transform: translateY(0);
-    filter: blur(0);
+    transform: none;
+    filter: none;
   }
 }
 
@@ -260,7 +268,7 @@ body::before {
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 .toast-in {
@@ -320,8 +328,9 @@ body::before {
   .reveal,
   .toast-in,
   .toast-out,
-  .skeleton {
-    animation: none;
+  .skeleton,
+  .modal-panel {
+    animation: none !important;
   }
 }
 
@@ -391,69 +400,157 @@ body::before {
   }
 }
 
-/* ---------- Feuilles (bottom sheets) — téléphone uniquement ---------- */
-@media (max-width: 767.98px) {
-  .sheet-scrim {
-    position: fixed;
-    inset: 0;
-    z-index: 60;
-    background: rgba(0, 0, 0, 0.55);
+/* ---------- Fenêtres modales et feuilles (portail dans body) ---------- */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-backdrop);
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-backdrop);
+  background: rgba(0, 0, 0, 0.55);
+}
+
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
   }
-  .sheet {
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(24px);
+    opacity: 0.6;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+.modal-panel {
+  position: relative;
+  z-index: var(--z-modal);
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: 90dvh;
+  overflow: hidden;
+  border: 1px solid var(--glass-border);
+  background: var(--bg);
+}
+
+.modal-panel:focus {
+  outline: none;
+}
+
+.modal-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+}
+
+.modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 16px 16px;
+}
+
+.modal-footer {
+  flex: none;
+  border-top: 1px solid var(--glass-border);
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  background: var(--bg);
+}
+
+.sheet-handle {
+  flex: none;
+  width: 40px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--glass-border);
+  margin: 8px auto 0;
+}
+
+/* Moins de 640 px : feuille collée en bas avec poignée */
+@media (max-width: 639.98px) {
+  .modal-panel {
     position: fixed;
     left: 0;
     right: 0;
     bottom: 0;
-    z-index: 70;
-    display: flex;
-    flex-direction: column;
-    max-height: 92dvh;
-    background: var(--bg);
-    border: 1px solid var(--glass-border);
     border-bottom: none;
     border-radius: 20px 20px 0 0;
     padding-bottom: env(safe-area-inset-bottom, 0px);
     animation: sheet-up 0.28s var(--ease) both;
   }
-  @keyframes sheet-up {
-    from {
-      transform: translateY(24px);
-      opacity: 0.6;
-    }
-    to {
-      transform: translateY(0);
-      opacity: 1;
-    }
+}
+
+/* À partir de 640 px : fenêtre centrée max 560 px, pied fixe */
+@media (min-width: 640px) {
+  .modal-overlay {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
   }
-  .sheet-handle {
-    flex: none;
-    width: 40px;
-    height: 4px;
-    border-radius: 999px;
-    background: var(--glass-border);
-    margin: 8px auto 4px;
+  .modal-panel {
+    max-width: 560px;
+    border-radius: var(--radius);
+    background: var(--glass-bg-strong);
+    backdrop-filter: blur(var(--glass-blur));
+    -webkit-backdrop-filter: blur(var(--glass-blur));
+    animation: modal-in 0.24s var(--ease) both;
   }
-  .sheet-body {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
+  .modal-header {
+    padding: 20px 24px 12px;
   }
-  .sheet-footer {
-    flex: none;
-    border-top: 1px solid var(--glass-border);
-    padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
-    background: var(--bg);
+  .modal-body {
+    padding: 0 24px 20px;
+  }
+  .modal-footer {
+    padding: 14px 24px;
+    background: transparent;
   }
 }
-/* Bureau : le voile des feuilles */
-@media (min-width: 768px) {
-  .sheet-scrim {
-    position: fixed;
-    inset: 0;
-    z-index: 60;
-    background: rgba(0, 0, 0, 0.55);
-  }
+
+[data-light-mode] .modal-panel {
+  animation: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: var(--bg);
+}
+
+/* Menus déroulants / popovers portés dans body */
+.dt-menu-panel,
+.popover-panel {
+  position: fixed;
+  z-index: var(--z-dropdown);
+  border-radius: 14px;
+  border: 1px solid var(--glass-border);
+  background: var(--bg);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+.dt-menu-panel {
+  min-width: 160px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
 }
 
 /* ---------- DataTable : cartes sur téléphone ---------- */
@@ -522,21 +619,6 @@ body::before {
   .dt-card-extra {
     font-size: 0.78rem;
     color: var(--text-secondary);
-  }
-  .dt-menu-panel {
-    position: absolute;
-    right: 0;
-    top: calc(100% + 6px);
-    z-index: 20;
-    min-width: 150px;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: 8px;
-    border-radius: 14px;
-    border: 1px solid var(--glass-border);
-    background: var(--bg);
-    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
   }
 }
 

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import type { NavItem } from '../../nav'
+import { useDialogOverlay } from './useDialogOverlay'
 
 interface CommandPaletteProps {
   open: boolean
@@ -12,6 +14,7 @@ interface CommandPaletteProps {
 export function CommandPalette({ open, onClose, items }: CommandPaletteProps) {
   const [query, setQuery] = useState('')
   const [index, setIndex] = useState(0)
+  const panelRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const navigate = useNavigate()
 
@@ -27,13 +30,19 @@ export function CommandPalette({ open, onClose, items }: CommandPaletteProps) {
     if (open) {
       setQuery('')
       setIndex(0)
-      requestAnimationFrame(() => inputRef.current?.focus())
     }
   }, [open])
 
   useEffect(() => setIndex(0), [query])
 
-  if (!open) return null
+  useDialogOverlay({
+    open,
+    panelRef,
+    onEscape: onClose,
+    initialFocusRef: inputRef,
+  })
+
+  if (!open || typeof document === 'undefined') return null
 
   const go = (item: NavItem) => {
     onClose()
@@ -44,37 +53,39 @@ export function CommandPalette({ open, onClose, items }: CommandPaletteProps) {
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault()
-      setIndex((i) => Math.min(i + 1, filtered.length - 1))
+      setIndex((i) => Math.min(i + 1, Math.max(0, filtered.length - 1)))
     } else if (e.key === 'ArrowUp') {
       e.preventDefault()
       setIndex((i) => Math.max(i - 1, 0))
     } else if (e.key === 'Enter' && filtered[index]) {
       go(filtered[index])
-    } else if (e.key === 'Escape') {
-      onClose()
     }
   }
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-[70] flex items-start justify-center pt-[15vh] px-4"
+      className="fixed inset-0 z-[var(--z-backdrop)] flex items-start justify-center pt-[12vh] px-4"
       role="dialog"
       aria-modal="true"
       aria-label="Recherche rapide"
     >
-      <div className="absolute inset-0" style={{ background: 'rgba(0,0,0,0.55)' }} onClick={onClose} />
-      <div className="glass-strong relative w-full max-w-lg toast-in overflow-hidden">
+      <div className="modal-backdrop" onClick={onClose} aria-hidden="true" />
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        className="glass-strong relative z-[var(--z-modal)] w-full max-w-lg max-h-[80dvh] flex flex-col toast-in overflow-hidden"
+      >
         <input
           ref={inputRef}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={onKeyDown}
           placeholder="Rechercher une page…"
-          className="w-full px-4 py-3.5 text-base bg-transparent outline-none border-b"
+          className="w-full px-4 py-3.5 text-base bg-transparent outline-none border-b shrink-0"
           style={{ borderColor: 'var(--glass-border)' }}
           aria-label="Recherche rapide"
         />
-        <ul className="max-h-80 overflow-y-auto py-2" role="listbox">
+        <ul className="flex-1 min-h-0 max-h-80 overflow-y-auto py-2" role="listbox">
           {filtered.length === 0 ? (
             <li className="px-4 py-3 text-sm text-secondary">Aucun résultat</li>
           ) : (
@@ -100,10 +111,11 @@ export function CommandPalette({ open, onClose, items }: CommandPaletteProps) {
             ))
           )}
         </ul>
-        <div className="px-4 py-2 text-xs text-secondary border-t" style={{ borderColor: 'var(--glass-border)' }}>
+        <div className="px-4 py-2 text-xs text-secondary border-t shrink-0" style={{ borderColor: 'var(--glass-border)' }}>
           ↑↓ naviguer · Entrée ouvrir · Échap fermer
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

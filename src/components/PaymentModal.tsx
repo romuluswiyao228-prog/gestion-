@@ -132,14 +132,6 @@ export function PaymentModal({ open, onClose, client, balance }: PaymentModalPro
           value={note}
           onChange={(e) => setNote(e.target.value)}
         />
-        <div className="flex justify-end gap-2 mt-2 max-md:hidden">
-          <Button type="button" variant="outline" onClick={onClose}>
-            Annuler
-          </Button>
-          <Button type="submit" disabled={!validAmount}>
-            Encaisser
-          </Button>
-        </div>
       </form>
     </Modal>
   )

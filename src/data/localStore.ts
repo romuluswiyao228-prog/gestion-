@@ -24,7 +24,7 @@ import { addDays } from '../lib/dates'
 
 const STORAGE_KEY = 'farm-manager:db:v1'
 const VERSION_KEY = 'farm-manager:db:version'
-const DB_VERSION = 3
+export const DB_VERSION = 3
 
 type CollectionCallback = (items: never[]) => void
 

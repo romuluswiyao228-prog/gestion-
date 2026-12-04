@@ -503,7 +503,7 @@ export function ProductionPage() {
             })}
             {/* Pied : total en direct + Enregistrer (fixe en bas sur téléphone) */}
             <div
-              className="prod-footer sticky z-10 flex items-center justify-between gap-3 rounded-2xl px-4 py-3 md:static md:p-0"
+              className="prod-footer sticky z-[var(--z-content)] flex items-center justify-between gap-3 rounded-2xl px-4 py-3 md:static md:p-0"
               style={{
                 bottom: 'calc(var(--mobile-nav-h, 60px) + env(safe-area-inset-bottom, 0px) + 12px)',
               }}
@@ -670,18 +670,26 @@ export function ProductionPage() {
       </Reveal>
 
       {/* Modales */}
-      <Modal open={confirmDelete !== null} onClose={() => setConfirmDelete(null)} title="Supprimer la saisie ?">
-        <p className="text-sm text-secondary mb-5">
+      <Modal
+        open={confirmDelete !== null}
+        onClose={() => setConfirmDelete(null)}
+        title="Supprimer la saisie ?"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setConfirmDelete(null)}>
+              Annuler
+            </Button>
+            <Button type="button" onClick={() => void deleteEntry()}>
+              Supprimer
+            </Button>
+          </div>
+        }
+      >
+        <p className="text-sm text-secondary">
           La saisie du {confirmDelete ? formatDateFR(confirmDelete.date) : ''} pour{' '}
           {confirmDelete ? (bandById(bands, confirmDelete.bandId)?.name ?? '') : ''} sera supprimée,
           ainsi que les mouvements associés.
         </p>
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={() => setConfirmDelete(null)}>
-            Annuler
-          </Button>
-          <Button onClick={() => void deleteEntry()}>Supprimer</Button>
-        </div>
       </Modal>
 
       <Modal
@@ -735,12 +743,6 @@ export function ProductionPage() {
             value={evNote}
             onChange={(e) => setEvNote(e.target.value)}
           />
-          <div className="flex justify-end gap-2 mt-2 max-md:hidden">
-            <Button type="button" variant="outline" onClick={() => setEventModal(null)}>
-              Annuler
-            </Button>
-            <Button type="submit">{eventModal?.edit ? 'Enregistrer' : 'Ajouter'}</Button>
-          </div>
         </form>
       </Modal>
     </div>

@@ -1,15 +1,17 @@
 import type { DataStore } from './store'
 import { LocalDataStore, emptyDb } from './localStore'
+import { SupabaseDataStore } from './supabaseStore'
 import type { Settings } from './types'
+import { getSupabase } from '../lib/supabase'
 
 const DEFAULT_SETTINGS: Settings = { eggsPerTray: 30, farmName: 'Ferme Avicole' }
 
 /**
- * Choix de l'implémentation du DataStore.
- * - VITE_DATA_MODE=local (défaut) : stockage local navigateur.
- * - Plus tard : VITE_DATA_MODE=supabase → une implémentation
- *   Supabase du même contrat DataStore, sans toucher aux écrans.
- * La base démarre vide : aucune donnée n'est créée automatiquement.
+ * Choix de l'implémentation du DataStore via VITE_DATA_MODE :
+ * - local    : stockage local navigateur (localStorage) ;
+ * - supabase : base Supabase partagée (voir supabase/schema.sql).
+ * Mode inconnu ou variables manquantes : getStore() rejette avec un
+ * message clair affiché par le provider (écran d'erreur, pas de vide).
  */
 let storePromise: Promise<DataStore> | null = null
 
@@ -20,7 +22,10 @@ export function getStore(): Promise<DataStore> {
       if (mode === 'local') {
         return LocalDataStore.open(emptyDb(DEFAULT_SETTINGS))
       }
-      throw new Error(`Mode de données inconnu : ${mode}`)
+      if (mode === 'supabase') {
+        return new SupabaseDataStore(getSupabase())
+      }
+      throw new Error(`Mode de données inconnu : ${mode} (attendu : local ou supabase)`)
     })().catch((err) => {
       storePromise = null
       throw err

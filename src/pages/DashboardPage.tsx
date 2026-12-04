@@ -71,9 +71,11 @@ const CASH_KIND_LABEL: Record<CashMovementKind, string> = {
   autre_sortie: 'Autre sortie',
 }
 
-function greeting(email: string | undefined): string {
-  if (!email) return 'Bonjour'
-  const local = email.split('@')[0]
+function greeting(identity: string | undefined): string {
+  if (!identity) return 'Bonjour'
+  // Nom affiché (profiles.display_name) : premier mot ; sinon partie locale de l'e-mail.
+  const raw = identity.includes('@') ? identity.split('@')[0] : identity.trim().split(/\s+/)[0]
+  const local = raw ?? ''
   if (!local) return 'Bonjour'
   return `Bonjour, ${local.charAt(0).toUpperCase()}${local.slice(1)}`
 }
@@ -736,7 +738,7 @@ export function DashboardPage() {
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <div className="flex items-center gap-3">
-              <h2 className="text-2xl font-bold tracking-tight">{greeting(user?.email)}</h2>
+              <h2 className="text-2xl font-bold tracking-tight">{greeting(user?.name ?? user?.email)}</h2>
               <span className="chip" style={{ gap: 6 }}>
                 <span
                   aria-hidden="true"

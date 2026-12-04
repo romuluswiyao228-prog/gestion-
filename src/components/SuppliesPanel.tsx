@@ -538,8 +538,18 @@ export function SuppliesPanel() {
       ) : null}
 
       {/* Modale article */}
-      <Modal open={itemModal.open} onClose={() => setItemModal({ open: false, item: null })} title={itemModal.item ? 'Modifier l’article' : 'Créer un article'}>
-        <form onSubmit={(e) => void saveItem(e)} className="flex flex-col gap-4" noValidate>
+      <Modal
+        open={itemModal.open}
+        onClose={() => setItemModal({ open: false, item: null })}
+        title={itemModal.item ? 'Modifier l’article' : 'Créer un article'}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setItemModal({ open: false, item: null })}>Annuler</Button>
+            <Button type="submit" form="supply-item-form">{itemModal.item ? 'Enregistrer' : 'Créer'}</Button>
+          </div>
+        }
+      >
+        <form id="supply-item-form" onSubmit={(e) => void saveItem(e)} className="flex flex-col gap-4" noValidate>
           <Field label="Nom" value={itName} onChange={(e) => setItName(e.target.value)} required />
           <div className="flex flex-col gap-1.5">
             <span className="text-sm font-semibold" id="it-cat-label">Catégorie</span>
@@ -555,16 +565,22 @@ export function SuppliesPanel() {
           <Field label="Date de péremption (facultatif)" type="date" value={itExpiry} onChange={(e) => setItExpiry(e.target.value)} />
           <Field label="Note (facultatif)" value={itNote} onChange={(e) => setItNote(e.target.value)} />
           {itError ? <p className="text-xs font-medium" style={{ color: 'var(--danger)' }} role="alert">{itError}</p> : null}
-          <div className="flex justify-end gap-2 mt-2">
-            <Button type="button" variant="outline" onClick={() => setItemModal({ open: false, item: null })}>Annuler</Button>
-            <Button type="submit">{itemModal.item ? 'Enregistrer' : 'Créer'}</Button>
-          </div>
         </form>
       </Modal>
 
       {/* Modale entrée */}
-      <Modal open={entryModal.open} onClose={() => setEntryModal({ open: false, itemId: null })} title="Entrée (achat)">
-        <form onSubmit={(e) => void saveEntry(e)} className="flex flex-col gap-4" noValidate>
+      <Modal
+        open={entryModal.open}
+        onClose={() => setEntryModal({ open: false, itemId: null })}
+        title="Entrée (achat)"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setEntryModal({ open: false, itemId: null })}>Annuler</Button>
+            <Button type="submit" form="supply-entry-form">Enregistrer</Button>
+          </div>
+        }
+      >
+        <form id="supply-entry-form" onSubmit={(e) => void saveEntry(e)} className="flex flex-col gap-4" noValidate>
           <div className="flex flex-col gap-1.5">
             <label htmlFor="en-item" className="text-sm font-semibold">Article</label>
             <select id="en-item" className="field-input" value={enItem} onChange={(e) => setEnItem(e.target.value)}>
@@ -601,10 +617,6 @@ export function SuppliesPanel() {
             </div>
           ) : null}
           {enError ? <p className="text-xs font-medium" style={{ color: 'var(--danger)' }} role="alert">{enError}</p> : null}
-          <div className="flex justify-end gap-2 mt-2">
-            <Button type="button" variant="outline" onClick={() => setEntryModal({ open: false, itemId: null })}>Annuler</Button>
-            <Button type="submit">Enregistrer</Button>
-          </div>
         </form>
       </Modal>
 
@@ -647,16 +659,22 @@ export function SuppliesPanel() {
             onChange={(e) => setExNote(e.target.value)}
           />
           {exError ? <p className="text-xs font-medium" style={{ color: 'var(--danger)' }} role="alert">{exError}</p> : null}
-          <div className="flex justify-end gap-2 mt-2 max-md:hidden">
-            <Button type="button" variant="outline" onClick={() => setExitModal({ open: false, itemId: null, kind: 'sortie' })}>Annuler</Button>
-            <Button type="submit">Enregistrer</Button>
-          </div>
         </form>
       </Modal>
 
       {/* Modale fabrication */}
-      <Modal open={fabModal} onClose={() => setFabModal(false)} title="Fabrication de provende">
-        <form onSubmit={(e) => void saveFab(e)} className="flex flex-col gap-4" noValidate>
+      <Modal
+        open={fabModal}
+        onClose={() => setFabModal(false)}
+        title="Fabrication de provende"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setFabModal(false)}>Annuler</Button>
+            <Button type="submit" form="supply-fab-form">Enregistrer</Button>
+          </div>
+        }
+      >
+        <form id="supply-fab-form" onSubmit={(e) => void saveFab(e)} className="flex flex-col gap-4" noValidate>
           <div className="flex flex-col gap-1.5">
             <label htmlFor="fab-prod" className="text-sm font-semibold">Article produit</label>
             <select id="fab-prod" className="field-input" value={fabProd} onChange={(e) => setFabProd(e.target.value)}>
@@ -706,22 +724,24 @@ export function SuppliesPanel() {
           </div>
           <Field label="Note (facultatif)" value={fabNote} onChange={(e) => setFabNote(e.target.value)} />
           {fabError ? <p className="text-xs font-medium" style={{ color: 'var(--danger)' }} role="alert">{fabError}</p> : null}
-          <div className="flex justify-end gap-2 mt-2">
-            <Button type="button" variant="outline" onClick={() => setFabModal(false)}>Annuler</Button>
-            <Button type="submit">Enregistrer</Button>
-          </div>
         </form>
       </Modal>
 
       {/* Confirmation suppression mouvement */}
-      <Modal open={confirmDeleteMv !== null} onClose={() => setConfirmDeleteMv(null)} title="Supprimer le mouvement ?">
-        <p className="text-sm text-secondary mb-5">
+      <Modal
+        open={confirmDeleteMv !== null}
+        onClose={() => setConfirmDeleteMv(null)}
+        title="Supprimer le mouvement ?"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setConfirmDeleteMv(null)}>Annuler</Button>
+            <Button type="button" onClick={() => void deleteMovement()}>Supprimer</Button>
+          </div>
+        }
+      >
+        <p className="text-sm text-secondary">
           Le mouvement du {confirmDeleteMv ? formatDateFR(confirmDeleteMv.date) : ''} sera supprimé ; le stock sera recalculé.
         </p>
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={() => setConfirmDeleteMv(null)}>Annuler</Button>
-          <Button onClick={() => void deleteMovement()}>Supprimer</Button>
-        </div>
       </Modal>
     </div>
   )

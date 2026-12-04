@@ -338,8 +338,18 @@ export function BandesPage() {
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         title={editing ? 'Modifier la bande' : 'Nouvelle bande'}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setModalOpen(false)}>
+              Annuler
+            </Button>
+            <Button type="submit" form="band-form">
+              {editing ? 'Enregistrer' : 'Créer'}
+            </Button>
+          </div>
+        }
       >
-        <form onSubmit={(e) => void save(e)} className="flex flex-col gap-4" noValidate>
+        <form id="band-form" onSubmit={(e) => void save(e)} className="flex flex-col gap-4" noValidate>
           <Field
             label="Nom"
             value={form.name}
@@ -430,12 +440,6 @@ export function BandesPage() {
             value={form.note}
             onChange={(e) => setForm({ ...form, note: e.target.value })}
           />
-          <div className="flex justify-end gap-2 mt-2">
-            <Button type="button" variant="outline" onClick={() => setModalOpen(false)}>
-              Annuler
-            </Button>
-            <Button type="submit">{editing ? 'Enregistrer' : 'Créer'}</Button>
-          </div>
         </form>
       </Modal>
 
@@ -444,8 +448,18 @@ export function BandesPage() {
         open={headcountFor !== null}
         onClose={() => setHeadcountFor(null)}
         title={`Effectif — ${headcountFor?.name ?? ''}`}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setHeadcountFor(null)}>
+              Annuler
+            </Button>
+            <Button type="submit" form="headcount-form">
+              Enregistrer
+            </Button>
+          </div>
+        }
       >
-        <form onSubmit={(e) => void saveHeadcount(e)} className="flex flex-col gap-4" noValidate>
+        <form id="headcount-form" onSubmit={(e) => void saveHeadcount(e)} className="flex flex-col gap-4" noValidate>
           <Field
             label="Nombre de poules (effectif)"
             type="number"
@@ -495,12 +509,6 @@ export function BandesPage() {
             value={hcNote}
             onChange={(e) => setHcNote(e.target.value)}
           />
-          <div className="flex justify-end gap-2 mt-2">
-            <Button type="button" variant="outline" onClick={() => setHeadcountFor(null)}>
-              Annuler
-            </Button>
-            <Button type="submit">Enregistrer</Button>
-          </div>
         </form>
       </Modal>
 
@@ -509,17 +517,21 @@ export function BandesPage() {
         open={confirmClose !== null}
         onClose={() => setConfirmClose(null)}
         title="Clôturer la bande ?"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setConfirmClose(null)}>
+              Annuler
+            </Button>
+            <Button type="button" onClick={() => void closeBand()}>
+              Clôturer
+            </Button>
+          </div>
+        }
       >
-        <p className="text-sm text-secondary mb-5">
+        <p className="text-sm text-secondary">
           « {confirmClose?.name} » passera au statut Terminée. Elle ne pourra plus recevoir de
           nouvelles saisies de production.
         </p>
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={() => setConfirmClose(null)}>
-            Annuler
-          </Button>
-          <Button onClick={() => void closeBand()}>Clôturer</Button>
-        </div>
       </Modal>
 
       {/* Confirmation suppression */}
@@ -527,16 +539,20 @@ export function BandesPage() {
         open={confirmDelete !== null}
         onClose={() => setConfirmDelete(null)}
         title="Supprimer la bande ?"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setConfirmDelete(null)}>
+              Annuler
+            </Button>
+            <Button type="button" onClick={() => void deleteBand()}>
+              Supprimer
+            </Button>
+          </div>
+        }
       >
-        <p className="text-sm text-secondary mb-5">
+        <p className="text-sm text-secondary">
           « {confirmDelete?.name} » sera définitivement supprimée. Cette action est irréversible.
         </p>
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={() => setConfirmDelete(null)}>
-            Annuler
-          </Button>
-          <Button onClick={() => void deleteBand()}>Supprimer</Button>
-        </div>
       </Modal>
     </div>
   )

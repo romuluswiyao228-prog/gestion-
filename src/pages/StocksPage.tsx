@@ -367,12 +367,6 @@ export function StocksPage() {
             value={exNote}
             onChange={(e) => setExNote(e.target.value)}
           />
-          <div className="flex justify-end gap-2 mt-2 max-md:hidden">
-            <Button type="button" variant="outline" onClick={() => setExitOpen(false)}>
-              Annuler
-            </Button>
-            <Button type="submit">Enregistrer</Button>
-          </div>
         </form>
       </Modal>
       </>

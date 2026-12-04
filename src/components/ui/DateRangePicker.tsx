@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { addDays, formatDateFR, MONTHS_FR, todayISO } from '../../lib/dates'
 import { useIsMobile } from '../../lib/useIsMobile'
 import { Button } from './Button'
@@ -181,25 +182,61 @@ export function DateRangePicker({ value, onChange, mode = 'auto', popoverExtra }
   const effectiveMode: Mode = mode === 'auto' ? internalMode : mode
   const items = useMemo(() => shortcuts(today), [today])
   const [open, setOpen] = useState(false)
+  const [popoverPos, setPopoverPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 })
   const isMobile = useIsMobile()
   const rootRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const popoverRef = useRef<HTMLDivElement>(null)
 
-  // Ferme la fenêtre au clic extérieur ou sur Échap.
+  const updatePopoverPosition = useCallback(() => {
+    const btn = triggerRef.current
+    if (!btn) return
+    const rect = btn.getBoundingClientRect()
+    const panelW = popoverRef.current?.offsetWidth ?? 288
+    const panelH = popoverRef.current?.offsetHeight ?? 200
+    const left = Math.min(
+      Math.max(12, rect.right - panelW),
+      Math.max(12, window.innerWidth - panelW - 12),
+    )
+    const spaceBelow = window.innerHeight - rect.bottom - 12
+    const top =
+      spaceBelow >= panelH || rect.top < panelH + 12
+        ? Math.min(rect.bottom + 8, Math.max(12, window.innerHeight - panelH - 12))
+        : Math.max(12, rect.top - panelH - 8)
+    setPopoverPos({ top, left })
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!open || isMobile) return
+    updatePopoverPosition()
+  }, [open, isMobile, effectiveMode, updatePopoverPosition])
+
+  // Ferme la fenêtre au clic extérieur ou sur Échap (desktop : Sheet gère le mobile).
   useEffect(() => {
-    if (!open) return
+    if (!open || isMobile) return
     const onDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false)
+      const target = e.target as Node
+      if (rootRef.current?.contains(target) || popoverRef.current?.contains(target)) return
+      setOpen(false)
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
+      if (e.key === 'Escape') {
+        setOpen(false)
+        triggerRef.current?.focus({ preventScroll: true })
+      }
     }
+    const onReposition = () => updatePopoverPosition()
     document.addEventListener('mousedown', onDown)
     document.addEventListener('keydown', onKey)
+    window.addEventListener('resize', onReposition)
+    window.addEventListener('scroll', onReposition, true)
     return () => {
       document.removeEventListener('mousedown', onDown)
       document.removeEventListener('keydown', onKey)
+      window.removeEventListener('resize', onReposition)
+      window.removeEventListener('scroll', onReposition, true)
     }
-  }, [open])
+  }, [open, isMobile, updatePopoverPosition])
 
   const shift = (dir: -1 | 1) => {
     const len =
@@ -250,6 +287,7 @@ export function DateRangePicker({ value, onChange, mode = 'auto', popoverExtra }
       </div>
 
       <Button
+        ref={triggerRef}
         variant="outline"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
@@ -313,63 +351,68 @@ export function DateRangePicker({ value, onChange, mode = 'auto', popoverExtra }
         </Sheet>
       ) : null}
 
-      {open && !isMobile ? (
-        <div
-          className="absolute right-0 top-full mt-2 z-50 glass-strong p-4 w-72 max-w-[calc(100vw-2rem)] toast-in"
-          role="dialog"
-          aria-label="Choisir la période"
-        >
-          {mode === 'auto' ? (
-            <Segmented
-              ariaLabel="Type de période"
-              value={internalMode}
-              onChange={(m) => {
-                setInternalMode(m)
-                if (m === 'jour') onChange({ from: value.to, to: value.to })
-              }}
-              options={[
-                { value: 'jour', label: 'Jour' },
-                { value: 'plage', label: 'Période' },
-              ]}
-            />
-          ) : null}
-
-          <div className={`mt-3 flex ${effectiveMode === 'plage' ? 'gap-3' : ''}`}>
-            <label className="flex flex-col gap-1 text-sm font-semibold flex-1">
-              {effectiveMode === 'jour' ? 'Date' : 'Du'}
-              <input
-                type="date"
-                className="field-input"
-                value={value.from}
-                max={today}
-                onChange={(e) => {
-                  const from = e.target.value
-                  onChange(
-                    effectiveMode === 'jour'
-                      ? { from, to: from }
-                      : { from, to: from > value.to ? from : value.to },
-                  )
-                }}
-              />
-            </label>
-            {effectiveMode === 'plage' ? (
-              <label className="flex flex-col gap-1 text-sm font-semibold flex-1">
-                Au
-                <input
-                  type="date"
-                  className="field-input"
-                  value={value.to}
-                  min={value.from}
-                  max={today}
-                  onChange={(e) => onChange({ from: value.from, to: e.target.value })}
+      {open && !isMobile && typeof document !== 'undefined'
+        ? createPortal(
+            <div
+              ref={popoverRef}
+              className="popover-panel p-4 w-72 max-w-[calc(100vw-2rem)] toast-in"
+              style={{ top: popoverPos.top, left: popoverPos.left }}
+              role="dialog"
+              aria-label="Choisir la période"
+            >
+              {mode === 'auto' ? (
+                <Segmented
+                  ariaLabel="Type de période"
+                  value={internalMode}
+                  onChange={(m) => {
+                    setInternalMode(m)
+                    if (m === 'jour') onChange({ from: value.to, to: value.to })
+                  }}
+                  options={[
+                    { value: 'jour', label: 'Jour' },
+                    { value: 'plage', label: 'Période' },
+                  ]}
                 />
-              </label>
-            ) : null}
-          </div>
+              ) : null}
 
-          {popoverExtra ? <div className="mt-3">{popoverExtra}</div> : null}
-        </div>
-      ) : null}
+              <div className={`mt-3 flex ${effectiveMode === 'plage' ? 'gap-3' : ''}`}>
+                <label className="flex flex-col gap-1 text-sm font-semibold flex-1">
+                  {effectiveMode === 'jour' ? 'Date' : 'Du'}
+                  <input
+                    type="date"
+                    className="field-input"
+                    value={value.from}
+                    max={today}
+                    onChange={(e) => {
+                      const from = e.target.value
+                      onChange(
+                        effectiveMode === 'jour'
+                          ? { from, to: from }
+                          : { from, to: from > value.to ? from : value.to },
+                      )
+                    }}
+                  />
+                </label>
+                {effectiveMode === 'plage' ? (
+                  <label className="flex flex-col gap-1 text-sm font-semibold flex-1">
+                    Au
+                    <input
+                      type="date"
+                      className="field-input"
+                      value={value.to}
+                      min={value.from}
+                      max={today}
+                      onChange={(e) => onChange({ from: value.from, to: e.target.value })}
+                    />
+                  </label>
+                ) : null}
+              </div>
+
+              {popoverExtra ? <div className="mt-3">{popoverExtra}</div> : null}
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   )
 }

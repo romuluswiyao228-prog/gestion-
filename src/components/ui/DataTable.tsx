@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
 export type ColumnRole = 'title' | 'info' | 'amount' | 'actions'
 
@@ -27,22 +28,86 @@ const MAX_INFOS = 3
 
 function ActionMenu({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
+  const [pos, setPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 })
+  const btnRef = useRef<HTMLButtonElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+
+  const updatePosition = useCallback(() => {
+    const btn = btnRef.current
+    if (!btn) return
+    const rect = btn.getBoundingClientRect()
+    const panelW = panelRef.current?.offsetWidth ?? 170
+    const panelH = panelRef.current?.offsetHeight ?? 140
+    const left = Math.min(
+      Math.max(8, rect.left),
+      Math.max(8, window.innerWidth - panelW - 8),
+    )
+    const spaceBelow = window.innerHeight - rect.bottom - 8
+    const top =
+      spaceBelow >= panelH || rect.top < panelH + 8
+        ? Math.min(rect.bottom + 6, Math.max(8, window.innerHeight - panelH - 8))
+        : Math.max(8, rect.top - panelH - 6)
+    setPos({ top, left })
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!open) return
+    updatePosition()
+  }, [open, updatePosition])
+
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as Node
+      if (btnRef.current?.contains(target) || panelRef.current?.contains(target)) return
+      setOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false)
+        btnRef.current?.focus({ preventScroll: true })
+      }
+    }
+    const onScrollOrResize = () => updatePosition()
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    window.addEventListener('resize', onScrollOrResize)
+    window.addEventListener('scroll', onScrollOrResize, true)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+      window.removeEventListener('resize', onScrollOrResize)
+      window.removeEventListener('scroll', onScrollOrResize, true)
+    }
+  }, [open, updatePosition])
+
   return (
     <div className="relative self-start">
       <button
+        ref={btnRef}
         type="button"
         className="btn btn-outline !px-3 !py-1.5 !min-h-[44px]"
         aria-label="Actions"
         aria-expanded={open}
+        aria-haspopup="menu"
         onClick={() => setOpen((o) => !o)}
       >
         ⋯
       </button>
-      {open ? (
-        <div className="dt-menu-panel" onClick={() => setOpen(false)}>
-          {children}
-        </div>
-      ) : null}
+      {open && typeof document !== 'undefined'
+        ? createPortal(
+            <div
+              ref={panelRef}
+              role="menu"
+              className="dt-menu-panel toast-in"
+              style={{ top: pos.top, left: pos.left }}
+              onClick={() => setOpen(false)}
+            >
+              {children}
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   )
 }
