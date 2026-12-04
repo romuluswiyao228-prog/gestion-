@@ -1,0 +1,4 @@
+# Secrets et configuration locale — ne jamais committer
+.env
+.env.local
+.env.*.local

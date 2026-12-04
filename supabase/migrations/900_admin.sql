@@ -1,0 +1,15 @@
+-- ============================================================================
+-- 900_admin.sql — Attribution manuelle du rôle administrateur (COMMENTÉ)
+-- ----------------------------------------------------------------------------
+-- À NE PAS EXÉCUTER AUTOMATIQUEMENT.
+-- Créez d'abord le compte utilisateur dans Supabase Auth (Authentication > Users),
+-- remplacez l'adresse e-mail ci-dessous par celle du compte réel, puis exécutez
+-- manuellement la requête décommentée dans le SQL Editor de Supabase.
+-- ============================================================================
+
+-- insert into public.profiles (id, display_name, role)
+-- select id, split_part(email, '@', 1), 'admin'
+--   from auth.users
+--  where lower(email) = lower('remplacer-par-email-reel@exemple.com')
+-- on conflict (id) do update
+--   set role = 'admin';
