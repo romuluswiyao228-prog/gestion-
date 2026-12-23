@@ -118,6 +118,8 @@ const COLS: Record<CollectionName, Record<string, ColSpec>> = {
     breed: ['text', 'Race'],
     egg_color: ['text', "Couleur d'œuf"],
     headcount: ['intNull', 'Effectif'],
+    headcount_roux: ['intNull', 'Effectif roux'],
+    headcount_blanc: ['intNull', 'Effectif blanc'],
     arrived_on: ['dateNull', "Date d'arrivée"],
     status: ['text', 'Statut'],
     caliber: ['textNull', 'Calibre'],
@@ -128,6 +130,8 @@ const COLS: Record<CollectionName, Record<string, ColSpec>> = {
     band_id: ['uuid', 'Bande'],
     date: ['date', 'Date'],
     headcount: ['int', 'Effectif'],
+    headcount_roux: ['intNull', 'Effectif roux'],
+    headcount_blanc: ['intNull', 'Effectif blanc'],
     reason: ['text', 'Motif'],
     note: ['text', 'Note'],
   },
@@ -135,6 +139,7 @@ const COLS: Record<CollectionName, Record<string, ColSpec>> = {
     id: ['uuid', 'Identifiant'],
     date: ['date', 'Date'],
     band_id: ['uuid', 'Bande'],
+    egg_color: ['text', 'Couleur'],
     trays: ['int', 'Plateaux'],
     loose_eggs: ['int', 'Œufs détachés'],
     broken_eggs: ['int', 'Œufs cassés'],
@@ -143,6 +148,7 @@ const COLS: Record<CollectionName, Record<string, ColSpec>> = {
     id: ['uuid', 'Identifiant'],
     date: ['date', 'Date'],
     band_id: ['uuid', 'Bande'],
+    egg_color: ['text', 'Couleur'],
     kind: ['text', 'Type de mouvement'],
     eggs: ['intSigned', 'Quantité d’œufs'],
     note: ['text', 'Note'],
@@ -168,6 +174,7 @@ const COLS: Record<CollectionName, Record<string, ColSpec>> = {
     id: ['uuid', 'Identifiant'],
     sale_id: ['uuid', 'Vente'],
     band_id: ['uuid', 'Bande'],
+    egg_color: ['text', 'Couleur'],
     trays: ['int', 'Plateaux'],
     loose_eggs: ['int', 'Œufs détachés'],
     unit_price_fcfa: ['int', 'Prix du plateau'],
@@ -226,6 +233,7 @@ const COLS: Record<CollectionName, Record<string, ColSpec>> = {
     id: ['uuid', 'Identifiant'],
     band_id: ['uuid', 'Bande'],
     channel: ['text', 'Canal'],
+    egg_color: ['text', 'Couleur'],
     price_fcfa: ['int', 'Prix'],
     effective_from: ['date', "Date d'effet"],
     note: ['text', 'Note'],
@@ -541,6 +549,7 @@ const RPC_PARAMS: Record<string, Record<string, RpcSpec>> = {
     p_loose_eggs: ['int', 'Œufs détachés'],
     p_broken_eggs: ['int', 'Œufs cassés'],
     p_entry_id: ['uuidNull', 'Saisie'],
+    p_egg_color: ['textNull', 'Couleur'],
   },
   create_sale: {
     p_date: ['date', 'Date'],
@@ -608,6 +617,7 @@ const RPC_PARAMS: Record<string, Record<string, RpcSpec>> = {
     p_started_on: ['date', 'Date de départ'],
     p_incubation_days: ['int', "Durée d'incubation"],
     p_note: ['raw', 'Note'],
+    p_egg_color: ['textNull', 'Couleur'],
   },
   finish_incubation: {
     p_incubation_id: ['uuid', 'Incubation'],
@@ -806,6 +816,7 @@ export class SupabaseDataStore implements DataStore {
   async recordProduction(input: {
     bandId: string
     date: string
+    eggColor?: import('./types').EggColor | null
     trays: number
     looseEggs: number
     brokenEggs: number
@@ -815,6 +826,7 @@ export class SupabaseDataStore implements DataStore {
       const row = await this.rpc<Record<string, unknown>>('record_production', {
         p_band_id: input.bandId,
         p_date: input.date,
+        p_egg_color: input.eggColor ?? null,
         p_trays: input.trays,
         p_loose_eggs: input.looseEggs,
         p_broken_eggs: input.brokenEggs,
@@ -837,6 +849,7 @@ export class SupabaseDataStore implements DataStore {
         p_note: input.note,
         p_lines: input.lines.map((l) => ({
           bandId: l.bandId,
+          eggColor: l.eggColor ?? null,
           trays: l.trays,
           looseEggs: l.looseEggs,
           unitPriceFcfa: l.unitPriceFcfa,
@@ -863,6 +876,7 @@ export class SupabaseDataStore implements DataStore {
         p_note: input.note,
         p_lines: input.lines.map((l) => ({
           bandId: l.bandId,
+          eggColor: l.eggColor ?? null,
           trays: l.trays,
           looseEggs: l.looseEggs,
           unitPriceFcfa: l.unitPriceFcfa,
@@ -997,6 +1011,7 @@ export class SupabaseDataStore implements DataStore {
 
   async startIncubation(input: {
     bandId: string
+    eggColor?: import('./types').EggColor | null
     eggsSet: number
     startedOn: string
     incubationDays: number
@@ -1005,6 +1020,7 @@ export class SupabaseDataStore implements DataStore {
     return this.guard(async () => {
       const row = await this.rpc<Record<string, unknown>>('start_incubation', {
         p_band_id: input.bandId,
+        p_egg_color: input.eggColor ?? null,
         p_eggs_set: input.eggsSet,
         p_started_on: input.startedOn,
         p_incubation_days: input.incubationDays,
@@ -1118,6 +1134,43 @@ export class SupabaseDataStore implements DataStore {
             return toDbRow(name, snake)
           }),
         )
+      }
+
+      // Couleur de lot : les anciennes sauvegardes n'ont pas egg_color.
+      // On la déduit de la couleur de la bande (importée ou déjà en base),
+      // comme le fait la migration locale v3 → v4.
+      const bandColor = new Map<string, string>()
+      for (const b of rowsByCollection.get('bands') ?? []) {
+        if (typeof b.id === 'string' && typeof b.egg_color === 'string') {
+          bandColor.set(b.id, b.egg_color)
+        }
+      }
+      const lotCollections: CollectionName[] = [
+        'productionEntries',
+        'eggMovements',
+        'saleLines',
+        'priceChanges',
+      ]
+      const needsBandLookup = lotCollections.some((n) =>
+        (rowsByCollection.get(n) ?? []).some(
+          (r) => !r.egg_color && typeof r.band_id === 'string' && !bandColor.has(r.band_id),
+        ),
+      )
+      if (needsBandLookup) {
+        const { data: remoteBands, error: bandsErr } = await this.sb
+          .from('bands')
+          .select('id, egg_color')
+        if (bandsErr) throw new Error(toFrenchError(bandsErr))
+        for (const b of (remoteBands ?? []) as { id: string; egg_color: string }[]) {
+          bandColor.set(b.id, b.egg_color)
+        }
+      }
+      for (const name of lotCollections) {
+        for (const r of rowsByCollection.get(name) ?? []) {
+          if (r.egg_color) continue
+          const c = typeof r.band_id === 'string' ? bandColor.get(r.band_id) : undefined
+          r.egg_color = c === 'roux' || c === 'blanc' ? c : 'blanc'
+        }
       }
 
       // Upsert par lots, dans l'ordre des dépendances.

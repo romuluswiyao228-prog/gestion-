@@ -227,6 +227,7 @@ export class OfflineDataStore implements DataStore {
   async recordProduction(input: {
     bandId: string
     date: string
+    eggColor?: import('./types').EggColor | null
     trays: number
     looseEggs: number
     brokenEggs: number
@@ -328,6 +329,7 @@ export class OfflineDataStore implements DataStore {
 
   async startIncubation(input: {
     bandId: string
+    eggColor?: import('./types').EggColor | null
     eggsSet: number
     startedOn: string
     incubationDays: number

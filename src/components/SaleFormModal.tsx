@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from './ui/Button'
 import { EmptyState } from './ui/EmptyState'
@@ -8,18 +8,22 @@ import { Segmented } from './ui/Segmented'
 import { useToast } from './ui/toast-context'
 import { useData } from '../data/hooks'
 import {
+  bandLotColor,
   lineAmount,
   priceInForce,
   stockByBand,
+  stockOf,
 } from '../lib/calc'
 import { fcfa, formatPO, parsePO } from '../lib/format'
-import { bandOptionLabel, CHANNEL_LABEL, PAYMENT_METHOD_LABEL } from '../lib/labels'
+import { bandOptionLabel, CHANNEL_LABEL, EGG_COLOR_LABEL, PAYMENT_METHOD_LABEL } from '../lib/labels'
 import { todayISO } from '../lib/dates'
-import type { Channel, PaymentMethod, Sale } from '../data/types'
+import type { Channel, EggColor, PaymentMethod, Sale } from '../data/types'
 
 interface LineDraft {
   key: string
   bandId: string
+  /** Couleur de lot choisie (obligatoire pour une bande mixte). */
+  eggColor: EggColor | ''
   quick: string
   trays: string
   loose: string
@@ -32,13 +36,14 @@ interface SaleFormModalProps {
   onClose: () => void
   /** Vente à modifier (null = création). */
   sale?: Sale | null
-  /** Ouvre la modale « Changer le prix » pour une bande/canal. */
-  onDefinePrice: (bandId: string, channel: Channel) => void
+  /** Ouvre la modale « Changer le prix » pour une bande/canal/couleur. */
+  onDefinePrice: (bandId: string, channel: Channel, eggColor?: EggColor | null) => void
 }
 
 const newLine = (bandId = ''): LineDraft => ({
   key: crypto.randomUUID(),
   bandId,
+  eggColor: '',
   quick: '',
   trays: '',
   loose: '',
@@ -87,9 +92,16 @@ export function SaleFormModal({ open, onClose, sale, onDefinePrice }: SaleFormMo
   const [confirmOversell, setConfirmOversell] = useState(false)
   const formRef = useRef<HTMLFormElement>(null)
 
+  // Couleur de lot effective d'une ligne (null pour une mixte sans choix).
+  const lineColor = useCallback((l: LineDraft): EggColor | null => {
+    const band = bands.find((b) => b.id === l.bandId)
+    if (band?.eggColor === 'mixte') return l.eggColor === 'roux' || l.eggColor === 'blanc' ? l.eggColor : null
+    return bandLotColor(band)
+  }, [bands])
+
   // Prix en vigueur pour une ligne (null si non défini).
-  const priceFor = (bandId: string, ch: Channel, d: string): number | null =>
-    priceInForce(priceChanges, bandId, ch, d)?.priceFcfa ?? null
+  const priceFor = (bandId: string, ch: Channel, d: string, color?: EggColor | null): number | null =>
+    priceInForce(priceChanges, bandId, ch, d, color)?.priceFcfa ?? null
 
   // Pré-remplit le formulaire à l'ouverture.
   useEffect(() => {
@@ -104,11 +116,12 @@ export function SaleFormModal({ open, onClose, sale, onDefinePrice }: SaleFormMo
       setClientId(editing.clientId ?? '')
       setChannel(editing.channel)
       setNote(editing.note)
-      const ls = saleLines
+      const ls: LineDraft[] = saleLines
         .filter((l) => l.saleId === editing.id)
         .map((l) => ({
           key: l.id,
           bandId: l.bandId,
+          eggColor: l.eggColor === 'roux' || l.eggColor === 'blanc' ? l.eggColor : '',
           quick: formatPO(l.trays * ept + l.looseEggs, ept),
           trays: String(l.trays),
           loose: String(l.looseEggs),
@@ -126,11 +139,11 @@ export function SaleFormModal({ open, onClose, sale, onDefinePrice }: SaleFormMo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, editing?.id])
 
-  // Pré-remplit le prix quand bande/canal/date changent (sauf saisie manuelle).
+  // Pré-remplit le prix quand bande/canal/couleur/date changent (sauf saisie manuelle).
   const applyPriceDefaults = (next: LineDraft[], ch: Channel, d: string) =>
     next.map((l) => {
       if (l.priceTouched || !l.bandId) return l
-      const p = priceFor(l.bandId, ch, d)
+      const p = priceFor(l.bandId, ch, d, lineColor(l))
       return { ...l, price: p === null ? '' : String(p) }
     })
 
@@ -177,21 +190,27 @@ export function SaleFormModal({ open, onClose, sale, onDefinePrice }: SaleFormMo
 
   const nonEmpty = parsed.filter((p) => (p.trays ?? 0) * ept + (p.loose ?? 0) > 0)
 
-  // Dépassement de stock par bande.
+  // Dépassement de stock par bande et par couleur de lot.
   const oversellBands = useMemo(() => {
-    const need = new Map<string, number>()
+    const need = new Map<string, { bandId: string; color: EggColor | null; qty: number }>()
     for (const p of parsed) {
       if (!p.line.bandId || p.trays === null || p.loose === null) continue
       const eggs = p.trays * ept + p.loose
-      if (eggs > 0) need.set(p.line.bandId, (need.get(p.line.bandId) ?? 0) + eggs)
+      if (eggs <= 0) continue
+      const color = lineColor(p.line)
+      const key = `${p.line.bandId}:${color ?? ''}`
+      const cur = need.get(key) ?? { bandId: p.line.bandId, color, qty: 0 }
+      need.set(key, { ...cur, qty: cur.qty + eggs })
     }
-    const out: { bandId: string; need: number; stock: number }[] = []
-    for (const [bandId, qty] of need) {
-      const stock = stocks.get(bandId) ?? 0
-      if (qty > stock) out.push({ bandId, need: qty, stock })
+    const out: { bandId: string; color: EggColor | null; need: number; stock: number }[] = []
+    for (const v of need.values()) {
+      const stock = v.color
+        ? stockOf(eggMovements, v.bandId, v.color, bands)
+        : (stocks.get(v.bandId) ?? 0)
+      if (v.qty > stock) out.push({ bandId: v.bandId, color: v.color, need: v.qty, stock })
     }
     return out
-  }, [parsed, stocks, ept])
+  }, [parsed, stocks, eggMovements, bands, ept, lineColor])
 
   const bandName = (id: string) => bands.find((b) => b.id === id)?.name ?? '—'
 
@@ -207,6 +226,10 @@ export function SaleFormModal({ open, onClose, sale, onDefinePrice }: SaleFormMo
     for (const p of nonEmpty) {
       if (!p.line.bandId) {
         setError('Choisissez une bande pour chaque ligne.')
+        return false
+      }
+      if (!lineColor(p.line)) {
+        setError(`Choisissez la couleur des œufs pour ${bandName(p.line.bandId)} (bande mixte).`)
         return false
       }
       if (!p.qtyOk) {
@@ -239,6 +262,7 @@ export function SaleFormModal({ open, onClose, sale, onDefinePrice }: SaleFormMo
     note: note.trim(),
     lines: nonEmpty.map((p) => ({
       bandId: p.line.bandId,
+      eggColor: lineColor(p.line),
       trays: p.trays!,
       looseEggs: p.loose!,
       unitPriceFcfa: p.price!,
@@ -278,7 +302,10 @@ export function SaleFormModal({ open, onClose, sale, onDefinePrice }: SaleFormMo
   }
 
   const oversellMessage = oversellBands
-    .map((o) => `${bandName(o.bandId)} : il reste ${formatPO(o.stock, ept)}`)
+    .map(
+      (o) =>
+        `${bandName(o.bandId)}${o.color ? ` (${EGG_COLOR_LABEL[o.color]})` : ''} : il reste ${formatPO(o.stock, ept)}`,
+    )
     .join(' · ')
 
   return (
@@ -371,9 +398,16 @@ export function SaleFormModal({ open, onClose, sale, onDefinePrice }: SaleFormMo
           <div className="flex flex-col gap-3">
             {lines.map((l, i) => {
               const p = parsed[i]
-              const stock = l.bandId ? (stocks.get(l.bandId) ?? 0) : 0
+              const lineBand = bands.find((b) => b.id === l.bandId)
+              const isMixte = lineBand?.eggColor === 'mixte'
+              const color = lineColor(l)
+              const stock =
+                l.bandId && color ? stockOf(eggMovements, l.bandId, color, bands) : 0
               const priceMissing = !!l.bandId && p?.price === null && l.price.trim() === ''
-              const noPriceAtAll = !!l.bandId && priceFor(l.bandId, channel, date) === null
+              const noPriceAtAll =
+                !!l.bandId &&
+                priceFor(l.bandId, channel, date, color) === null &&
+                (!isMixte || !!color)
               const amount =
                 p && p.trays !== null && p.loose !== null && p.priceOk
                   ? lineAmount(p.price!, p.trays, p.loose, ept)
@@ -407,9 +441,13 @@ export function SaleFormModal({ open, onClose, sale, onDefinePrice }: SaleFormMo
                       value={l.bandId}
                       onChange={(e) => {
                         const bandId = e.target.value
-                        const price = priceFor(bandId, channel, date)
+                        const nb = bands.find((b) => b.id === bandId)
+                        const color: EggColor | '' =
+                          nb?.eggColor === 'mixte' ? '' : (bandLotColor(nb) ?? '')
+                        const price = priceFor(bandId, channel, date, color || null)
                         updateLine(l.key, {
                           bandId,
+                          eggColor: color,
                           priceTouched: false,
                           price: price === null ? '' : String(price),
                         })
@@ -424,9 +462,38 @@ export function SaleFormModal({ open, onClose, sale, onDefinePrice }: SaleFormMo
                           </option>
                         ))}
                     </select>
-                    {l.bandId ? (
+                    {isMixte ? (
+                      <div className="flex gap-2" role="radiogroup" aria-label="Couleur des œufs">
+                        {(['roux', 'blanc'] as EggColor[]).map((c) => (
+                          <button
+                            key={c}
+                            type="button"
+                            role="radio"
+                            aria-checked={l.eggColor === c}
+                            className="chip cursor-pointer"
+                            style={
+                              l.eggColor === c
+                                ? { background: 'var(--accent)', color: 'var(--accent-text)', borderColor: 'transparent' }
+                                : undefined
+                            }
+                            onClick={() => {
+                              const price = priceFor(l.bandId, channel, date, c)
+                              updateLine(l.key, {
+                                eggColor: c,
+                                priceTouched: l.priceTouched ? l.priceTouched : false,
+                                price: l.priceTouched ? l.price : price === null ? '' : String(price),
+                              })
+                            }}
+                          >
+                            {EGG_COLOR_LABEL[c]}
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                    {l.bandId && color ? (
                       <p className="text-xs text-secondary tabular-nums">
                         Stock : {stock > 0 ? formatPO(stock, ept) : '—'}
+                        {isMixte ? ` (${EGG_COLOR_LABEL[color]})` : ''}
                       </p>
                     ) : null}
                   </div>
@@ -473,7 +540,7 @@ export function SaleFormModal({ open, onClose, sale, onDefinePrice }: SaleFormMo
                         type="button"
                         className="underline font-semibold"
                         style={{ color: 'var(--accent-text)' }}
-                        onClick={() => onDefinePrice(l.bandId, channel)}
+                        onClick={() => onDefinePrice(l.bandId, channel, color)}
                       >
                         Définir le prix
                       </button>{' '}

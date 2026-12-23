@@ -1,4 +1,6 @@
 export type EggColor = 'roux' | 'blanc'
+/** Couleur d'œuf d'une bande : simple (roux/blanc) ou mixte (les deux). */
+export type BandColor = EggColor | 'mixte'
 export type BandStatus = 'active' | 'inactive'
 export type BandCaliber = 'petit' | 'moyen' | 'gros'
 export type HeadcountReason = 'arrivee' | 'mortalite' | 'vente' | 'ajustement'
@@ -20,9 +22,12 @@ export interface Band {
   id: string
   name: string
   breed: string
-  eggColor: EggColor
+  eggColor: BandColor
   /** Effectif actuel (dérivé du dernier HeadcountChange). Null = à renseigner. */
   headcount: number | null
+  /** Répartition de l'effectif pour une bande mixte (facultatif sinon). */
+  headcountRoux?: number | null
+  headcountBlanc?: number | null
   arrivedOn: string // ISO yyyy-mm-dd
   status: BandStatus
   caliber?: BandCaliber | null
@@ -33,6 +38,8 @@ export interface ProductionEntry {
   id: string
   date: string // ISO yyyy-mm-dd
   bandId: string
+  /** Couleur de lot des œufs saisis (obligatoire pour une bande mixte). */
+  eggColor?: EggColor | null
   trays: number
   looseEggs: number
   brokenEggs: number
@@ -42,6 +49,8 @@ export interface EggMovement {
   id: string
   date: string
   bandId: string
+  /** Couleur de lot des œufs (obligatoire pour une bande mixte). */
+  eggColor?: EggColor | null
   kind: MovementKind
   eggs: number // signé : + entrées, - sorties
   note: string
@@ -55,6 +64,9 @@ export interface HeadcountChange {
   bandId: string
   date: string
   headcount: number
+  /** Répartition de l'effectif pour une bande mixte (facultatif sinon). */
+  headcountRoux?: number | null
+  headcountBlanc?: number | null
   reason: HeadcountReason
   note: string
 }
@@ -83,6 +95,8 @@ export interface SaleLine {
   id: string
   saleId: string
   bandId: string
+  /** Couleur de lot vendue (obligatoire pour une bande mixte). */
+  eggColor?: EggColor | null
   trays: number
   looseEggs: number
   unitPriceFcfa: number
@@ -234,6 +248,8 @@ export interface FarmEvent {
 export interface PriceChange {
   id: string
   bandId: string
+  /** Couleur de lot concernée (une par couleur pour une bande mixte). */
+  eggColor?: EggColor | null
   channel: Channel
   priceFcfa: number
   effectiveFrom: string

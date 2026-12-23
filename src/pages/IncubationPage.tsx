@@ -9,11 +9,11 @@ import { GlassCard } from '../components/ui/GlassCard'
 import { Modal } from '../components/ui/Modal'
 import { useToast } from '../components/ui/toast-context'
 import { useData } from '../data/hooks'
-import { fertilityPct, hatchRate, incubationDaysLeft, stockByBand } from '../lib/calc'
-import { bandOptionLabel } from '../lib/labels'
+import { bandLotColor, fertilityPct, hatchRate, incubationDaysLeft, stockByBand, stockOf } from '../lib/calc'
+import { bandOptionLabel, EGG_COLOR_LABEL } from '../lib/labels'
 import { formatDateFR, todayISO } from '../lib/dates'
 import { formatPO } from '../lib/format'
-import type { Incubation } from '../data/types'
+import type { EggColor, Incubation } from '../data/types'
 
 export function IncubationPage() {
   const { store, bands, eggMovements, incubations, settings } = useData()
@@ -49,6 +49,7 @@ export function IncubationPage() {
   // ---------- Modale démarrage ----------
   const [startOpen, setStartOpen] = useState(false)
   const [stBand, setStBand] = useState('')
+  const [stColor, setStColor] = useState<EggColor | ''>('')
   const [stEggs, setStEggs] = useState('')
   const [stDate, setStDate] = useState(today)
   const [stDays, setStDays] = useState('21')
@@ -57,6 +58,7 @@ export function IncubationPage() {
 
   function openStart() {
     setStBand(bands[0]?.id ?? '')
+    setStColor('')
     setStEggs('')
     setStDate(today)
     setStDays('21')
@@ -65,7 +67,18 @@ export function IncubationPage() {
     setStartOpen(true)
   }
 
-  const stStock = stBand ? (stocks.get(stBand) ?? 0) : 0
+  const stBandObj = bands.find((b) => b.id === stBand) ?? null
+  const stIsMixte = stBandObj?.eggColor === 'mixte'
+  const stColorResolved: EggColor | null = stIsMixte
+    ? stColor === 'roux' || stColor === 'blanc'
+      ? stColor
+      : null
+    : bandLotColor(stBandObj)
+  const stStock = stColorResolved
+    ? stockOf(eggMovements, stBand, stColorResolved, bands)
+    : stBand
+      ? (stocks.get(stBand) ?? 0)
+      : 0
   const stEggsNum = Number(stEggs)
   const stDaysNum = Number(stDays)
 
@@ -73,6 +86,7 @@ export function IncubationPage() {
     e.preventDefault()
     if (!store) return
     if (!stBand) { setStError('Choisissez une bande.'); return }
+    if (stIsMixte && !stColorResolved) { setStError('Choisissez la couleur des œufs : cette bande est mixte (roux et blanc).'); return }
     if (!Number.isInteger(stEggsNum) || stEggsNum <= 0) { setStError('Nombre d’œufs invalide.'); return }
     if (!Number.isInteger(stDaysNum) || stDaysNum <= 0) { setStError('Durée invalide.'); return }
     if (stEggsNum > stStock) {
@@ -82,6 +96,7 @@ export function IncubationPage() {
     try {
       await store.startIncubation({
         bandId: stBand,
+        eggColor: stColorResolved,
         eggsSet: stEggsNum,
         startedOn: stDate,
         incubationDays: stDaysNum,
@@ -285,7 +300,16 @@ export function IncubationPage() {
         <form id="inc-start-form" onSubmit={(e) => void saveStart(e)} className="flex flex-col gap-4" noValidate>
           <div className="flex flex-col gap-1.5">
             <label htmlFor="st-band" className="text-sm font-semibold">Bande d’origine</label>
-            <select id="st-band" className="field-input" value={stBand} onChange={(e) => setStBand(e.target.value)}>
+            <select
+              id="st-band"
+              className="field-input"
+              value={stBand}
+              onChange={(e) => {
+                setStBand(e.target.value)
+                const nb = bands.find((b) => b.id === e.target.value)
+                setStColor(nb?.eggColor === 'mixte' ? 'roux' : '')
+              }}
+            >
               {bands.map((b) => (
                 <option key={b.id} value={b.id}>
                   {bandOptionLabel(b)} (stock {formatPO(stocks.get(b.id) ?? 0, ept)})
@@ -293,6 +317,35 @@ export function IncubationPage() {
               ))}
             </select>
           </div>
+          {stIsMixte ? (
+            <div className="flex flex-col gap-1.5">
+              <span className="text-sm font-semibold" id="st-color-label">Couleur des œufs</span>
+              <div className="flex gap-2" role="radiogroup" aria-labelledby="st-color-label">
+                {(['roux', 'blanc'] as EggColor[]).map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    role="radio"
+                    aria-checked={stColor === c}
+                    className="chip cursor-pointer"
+                    style={
+                      stColor === c
+                        ? { background: 'var(--accent)', color: 'var(--accent-text)', borderColor: 'transparent' }
+                        : undefined
+                    }
+                    onClick={() => setStColor(c)}
+                  >
+                    {EGG_COLOR_LABEL[c]}
+                  </button>
+                ))}
+              </div>
+              {stColorResolved ? (
+                <p className="text-xs text-secondary">
+                  Stock {EGG_COLOR_LABEL[stColorResolved].toLowerCase()} : {formatPO(stStock, ept)}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
           <Field
             label="Nombre d’œufs"
             type="number"

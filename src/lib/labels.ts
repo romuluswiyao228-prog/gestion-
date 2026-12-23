@@ -1,13 +1,21 @@
-import type { Band, Channel, ClientType, EggColor, PaymentMethod, SaleStatus, Settlement } from '../data/types'
+import type { Band, BandColor, Channel, ClientType, EggColor, PaymentMethod, SaleStatus, Settlement } from '../data/types'
 
 /** Nom complet de la couleur d'œuf : « Œufs roux » ou « Œufs blancs ». */
-export function eggColorLabel(color: EggColor): string {
-  return color === 'roux' ? 'Œufs roux' : 'Œufs blancs'
+export function eggColorLabel(color: EggColor | 'mixte'): string {
+  if (color === 'roux') return 'Œufs roux'
+  if (color === 'mixte') return 'Mixte'
+  return 'Œufs blancs'
 }
 
 export const EGG_COLOR_LABEL: Record<EggColor, string> = {
   roux: eggColorLabel('roux'),
   blanc: eggColorLabel('blanc'),
+}
+
+export const BAND_COLOR_LABEL: Record<BandColor, string> = {
+  roux: 'Œufs roux',
+  blanc: 'Œufs blancs',
+  mixte: 'Mixte (roux et blanc)',
 }
 
 /** Étiquette « Œufs roux » / « Œufs blancs » d'une bande. */

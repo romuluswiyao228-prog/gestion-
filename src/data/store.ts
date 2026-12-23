@@ -2,6 +2,7 @@ import type {
   Channel,
   CollectionName,
   Db,
+  EggColor,
   Expense,
   ExpenseRecurrence,
   Payment,
@@ -13,6 +14,8 @@ import type { SyncStatus } from './syncState'
 /** Ligne de vente fournie à createSale / updateSale. */
 export interface SaleLineInput {
   bandId: string
+  /** Couleur de lot (obligatoire pour une bande mixte). */
+  eggColor?: EggColor | null
   trays: number
   looseEggs: number
   unitPriceFcfa: number
@@ -51,6 +54,8 @@ export interface DataStore {
   recordProduction(input: {
     bandId: string
     date: string
+    /** Couleur de lot (obligatoire pour une bande mixte). */
+    eggColor?: EggColor | null
     trays: number
     looseEggs: number
     brokenEggs: number
@@ -156,6 +161,8 @@ export interface DataStore {
    */
   startIncubation(input: {
     bandId: string
+    /** Couleur de lot (obligatoire pour une bande mixte). */
+    eggColor?: EggColor | null
     eggsSet: number
     startedOn: string
     incubationDays: number

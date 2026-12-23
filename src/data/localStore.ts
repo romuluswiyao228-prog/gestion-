@@ -2,6 +2,7 @@ import type { DataStore, SaleInput, SaleLineInput } from './store'
 import type {
   CollectionName,
   Db,
+  EggColor,
   EggMovement,
   Payment,
   PaymentAllocation,
@@ -15,16 +16,19 @@ import type {
 } from './types'
 import {
   allocatePayment,
+  bandLotColor,
   clientBalance,
   nextDueDate,
   stockByBand,
+  stockOf,
   unpaidSalesForClient,
 } from '../lib/calc'
+import { EGG_COLOR_LABEL } from '../lib/labels'
 import { addDays } from '../lib/dates'
 
 const STORAGE_KEY = 'farm-manager:db:v1'
 const VERSION_KEY = 'farm-manager:db:version'
-export const DB_VERSION = 3
+export const DB_VERSION = 4
 
 /**
  * Backend de persistance du store local : charge et écrit l'état complet
@@ -134,6 +138,28 @@ function migrate(db: Db, version: number): Db {
       (p) => typeof (p as { clientId?: unknown }).clientId === 'string',
     )
     migrated.paymentAllocations = []
+  }
+  if (version < 4) {
+    // v3 → v4 : chaque saisie, mouvement, ligne de vente et changement de
+    // prix reçoit la couleur de lot de sa bande. Rien n'est supprimé.
+    const bandColor = new Map<string, EggColor | null>()
+    for (const b of migrated.bands as Band[]) {
+      bandColor.set(b.id, bandLotColor(b))
+    }
+    const colorOf = (bandId: string): EggColor | undefined =>
+      bandColor.get(bandId) ?? undefined
+    for (const e of migrated.productionEntries as ProductionEntry[]) {
+      e.eggColor = e.eggColor ?? colorOf(e.bandId)
+    }
+    for (const m of migrated.eggMovements as EggMovement[]) {
+      m.eggColor = m.eggColor ?? colorOf(m.bandId)
+    }
+    for (const l of migrated.saleLines as SaleLine[]) {
+      l.eggColor = l.eggColor ?? colorOf(l.bandId)
+    }
+    for (const p of migrated.priceChanges) {
+      p.eggColor = p.eggColor ?? colorOf(p.bandId)
+    }
   }
   return migrated
 }
@@ -298,9 +324,23 @@ export class LocalDataStore implements DataStore {
    * saisie existante est modifiée. Un seul appel = une seule notification
    * par collection touchée.
    */
+  /**
+   * Couleur de lot effective : la couleur demandée si fournie, sinon la
+   * couleur de la bande. Pour une bande mixte, une couleur est exigée.
+   */
+  private lotColor(bandId: string, requested?: EggColor | null, fallback?: EggColor | null): EggColor | null {
+    const band = this.db.bands.find((b) => b.id === bandId)
+    const color = requested ?? fallback ?? bandLotColor(band)
+    if (band?.eggColor === 'mixte' && (color !== 'roux' && color !== 'blanc')) {
+      throw new Error('Choisissez la couleur des œufs : cette bande est mixte (roux et blanc).')
+    }
+    return color === 'roux' || color === 'blanc' ? color : null
+  }
+
   async recordProduction(input: {
     bandId: string
     date: string
+    eggColor?: EggColor | null
     trays: number
     looseEggs: number
     brokenEggs: number
@@ -311,12 +351,15 @@ export class LocalDataStore implements DataStore {
       : undefined
     if (input.entryId && !existing) throw new Error('Saisie de production introuvable')
 
+    const color = this.lotColor(input.bandId, input.eggColor, existing?.eggColor ?? null)
+
     let entry: ProductionEntry
     if (existing) {
       entry = {
         id: existing.id,
         bandId: input.bandId,
         date: input.date,
+        eggColor: color,
         trays: input.trays,
         looseEggs: input.looseEggs,
         brokenEggs: input.brokenEggs,
@@ -329,6 +372,7 @@ export class LocalDataStore implements DataStore {
         id: crypto.randomUUID(),
         bandId: input.bandId,
         date: input.date,
+        eggColor: color,
         trays: input.trays,
         looseEggs: input.looseEggs,
         brokenEggs: input.brokenEggs,
@@ -348,6 +392,7 @@ export class LocalDataStore implements DataStore {
         id: crypto.randomUUID(),
         date: input.date,
         bandId: input.bandId,
+        eggColor: color,
         kind: 'ponte',
         eggs: total,
         note: 'Production',
@@ -359,6 +404,7 @@ export class LocalDataStore implements DataStore {
         id: crypto.randomUUID(),
         date: input.date,
         bandId: input.bandId,
+        eggColor: color,
         kind: 'casse',
         eggs: -input.brokenEggs,
         note: 'Œufs cassés',
@@ -382,6 +428,11 @@ export class LocalDataStore implements DataStore {
     )
   }
 
+  /** Résout la couleur de lot de chaque ligne (bande mixte : exigée). */
+  private resolveSaleLines(lines: SaleLineInput[]): SaleLineInput[] {
+    return lines.map((l) => ({ ...l, eggColor: this.lotColor(l.bandId, l.eggColor) }))
+  }
+
   /** Mouvements d'œufs « vente » pour les lignes d'une vente. */
   private saleMovements(saleId: string, date: string, lines: SaleLineInput[]): EggMovement[] {
     const ept = this.db.settings.eggsPerTray
@@ -391,6 +442,7 @@ export class LocalDataStore implements DataStore {
         id: crypto.randomUUID(),
         date,
         bandId: l.bandId,
+        eggColor: l.eggColor ?? null,
         kind: 'vente' as const,
         eggs: -(l.trays * ept + l.looseEggs),
         note: 'Vente',
@@ -410,6 +462,7 @@ export class LocalDataStore implements DataStore {
       payment?: { amountFcfa: number; method: import('./types').PaymentMethod; note: string } | null
     },
   ): Promise<Sale> {
+    const lines = this.resolveSaleLines(input.lines)
     const sale: Sale = {
       id: crypto.randomUUID(),
       date: input.date,
@@ -417,21 +470,22 @@ export class LocalDataStore implements DataStore {
       channel: input.channel,
       note: input.note,
     }
-    const lines: SaleLine[] = input.lines.map((l) => ({
+    const saleLines: SaleLine[] = lines.map((l) => ({
       id: crypto.randomUUID(),
       saleId: sale.id,
       bandId: l.bandId,
+      eggColor: l.eggColor ?? null,
       trays: l.trays,
       looseEggs: l.looseEggs,
       unitPriceFcfa: l.unitPriceFcfa,
     }))
     this.db.sales.push(sale)
-    this.db.saleLines.push(...lines)
-    this.db.eggMovements.push(...this.saleMovements(sale.id, sale.date, input.lines))
+    this.db.saleLines.push(...saleLines)
+    this.db.eggMovements.push(...this.saleMovements(sale.id, sale.date, lines))
 
     const pay = input.payment
     if (pay && pay.amountFcfa > 0) {
-      const total = this.saleLinesTotal(input.lines)
+      const total = this.saleLinesTotal(lines)
       const payment: Payment = {
         id: crypto.randomUUID(),
         clientId: input.clientId ?? '',
@@ -468,12 +522,14 @@ export class LocalDataStore implements DataStore {
       channel: input.channel,
       note: input.note,
     })
+    const lines = this.resolveSaleLines(input.lines)
     this.db.saleLines = this.db.saleLines.filter((l) => l.saleId !== saleId)
     this.db.saleLines.push(
-      ...input.lines.map((l: SaleLineInput) => ({
+      ...lines.map((l: SaleLineInput) => ({
         id: crypto.randomUUID(),
         saleId,
         bandId: l.bandId,
+        eggColor: l.eggColor ?? null,
         trays: l.trays,
         looseEggs: l.looseEggs,
         unitPriceFcfa: l.unitPriceFcfa,
@@ -482,7 +538,7 @@ export class LocalDataStore implements DataStore {
     this.db.eggMovements = this.db.eggMovements.filter(
       (m) => !(m.sourceId === saleId && m.kind === 'vente'),
     )
-    this.db.eggMovements.push(...this.saleMovements(saleId, sale.date, input.lines))
+    this.db.eggMovements.push(...this.saleMovements(saleId, sale.date, lines))
     this.dropAllocationsForSale(saleId)
 
     this.save()
@@ -744,6 +800,7 @@ export class LocalDataStore implements DataStore {
 
   async startIncubation(input: {
     bandId: string
+    eggColor?: EggColor | null
     eggsSet: number
     startedOn: string
     incubationDays: number
@@ -755,10 +812,13 @@ export class LocalDataStore implements DataStore {
     }
     const band = this.db.bands.find((b) => b.id === input.bandId)
     if (!band) throw new Error('Bande introuvable')
-    const stocks = stockByBand(this.db.eggMovements, this.db.bands.map((b) => b.id))
-    const stock = stocks.get(input.bandId) ?? 0
+    const color = this.lotColor(input.bandId, input.eggColor)
+    const stock = color
+      ? stockOf(this.db.eggMovements, input.bandId, color, this.db.bands)
+      : stockByBand(this.db.eggMovements, this.db.bands.map((b) => b.id)).get(input.bandId) ?? 0
     if (input.eggsSet > stock) {
-      throw new Error(`Stock insuffisant : il reste ${stock} œufs pour ${band.name}.`)
+      const suffix = band.eggColor === 'mixte' && color ? ` (${EGG_COLOR_LABEL[color]})` : ''
+      throw new Error(`Stock insuffisant : il reste ${stock} œufs pour ${band.name}${suffix}.`)
     }
     const inc: Incubation = {
       id: crypto.randomUUID(),
@@ -776,6 +836,7 @@ export class LocalDataStore implements DataStore {
       id: crypto.randomUUID(),
       date: input.startedOn,
       bandId: input.bandId,
+      eggColor: color,
       kind: 'incubation',
       eggs: -input.eggsSet,
       note: `Mise en incubation (${inc.eggsSet} œufs)`,
@@ -874,6 +935,18 @@ export class LocalDataStore implements DataStore {
       if (Array.isArray(d[k])) (next[k] as unknown[]) = structuredClone(d[k])
     }
     if (isObj(d.settings)) next.settings = { ...next.settings, ...(d.settings as Db['settings']) }
+    if ((rec.schemaVersion ?? 0) < 4) {
+      // Ancienne sauvegarde : couleur de lot déduite de la bande,
+      // comme la migration v3 → v4 (sans toucher au reste des données).
+      const bandColor = new Map<string, EggColor | null>()
+      for (const b of next.bands) bandColor.set(b.id, bandLotColor(b))
+      const colorOf = (bandId: string): EggColor | undefined =>
+        bandColor.get(bandId) ?? undefined
+      for (const e of next.productionEntries) e.eggColor = e.eggColor ?? colorOf(e.bandId)
+      for (const m of next.eggMovements) m.eggColor = m.eggColor ?? colorOf(m.bandId)
+      for (const l of next.saleLines) l.eggColor = l.eggColor ?? colorOf(l.bandId)
+      for (const p of next.priceChanges) p.eggColor = p.eggColor ?? colorOf(p.bandId)
+    }
     this.db = next
     this.save()
     for (const key of this.listeners.keys()) this.notify(key)

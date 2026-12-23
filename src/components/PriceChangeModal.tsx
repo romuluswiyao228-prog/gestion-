@@ -6,8 +6,9 @@ import { Segmented } from './ui/Segmented'
 import { useToast } from './ui/toast-context'
 import { useData } from '../data/hooks'
 import { addDays, todayISO } from '../lib/dates'
-import { CHANNEL_LABEL } from '../lib/labels'
-import type { Channel, PriceChange } from '../data/types'
+import { bandLotColor } from '../lib/calc'
+import { CHANNEL_LABEL, EGG_COLOR_LABEL } from '../lib/labels'
+import type { Channel, EggColor, PriceChange } from '../data/types'
 
 interface PriceChangeModalProps {
   open: boolean
@@ -16,12 +17,14 @@ interface PriceChangeModalProps {
   bandId?: string | null
   /** Canal pré-sélectionné (défaut : ferme). */
   channel?: Channel | null
+  /** Couleur de lot pré-sélectionnée (bandes mixtes). */
+  eggColor?: EggColor | null
   /** Modification d'un changement existant. */
   editing?: PriceChange | null
 }
 
 /** Modale « Changer le prix » : enregistre un PriceChange. */
-export function PriceChangeModal({ open, onClose, bandId, channel: channelPreset, editing }: PriceChangeModalProps) {
+export function PriceChangeModal({ open, onClose, bandId, channel: channelPreset, eggColor: colorPreset, editing }: PriceChangeModalProps) {
   const { store, bands } = useData()
   const { push } = useToast()
   const today = todayISO()
@@ -30,6 +33,7 @@ export function PriceChangeModal({ open, onClose, bandId, channel: channelPreset
 
   const [band, setBand] = useState('')
   const [channel, setChannel] = useState<Channel>('ferme')
+  const [color, setColor] = useState<EggColor | ''>('')
   const [price, setPrice] = useState('')
   const [effectiveFrom, setEffectiveFrom] = useState(today)
   const [note, setNote] = useState('')
@@ -40,19 +44,36 @@ export function PriceChangeModal({ open, onClose, bandId, channel: channelPreset
     if (editing) {
       setBand(editing.bandId)
       setChannel(editing.channel)
+      setColor(editing.eggColor === 'roux' || editing.eggColor === 'blanc' ? editing.eggColor : '')
       setPrice(String(editing.priceFcfa))
       setEffectiveFrom(editing.effectiveFrom)
       setNote(editing.note)
     } else {
+      const presetBand = bands.find((b) => b.id === (bandId ?? ''))
+      const resolvedColor =
+        colorPreset === 'roux' || colorPreset === 'blanc'
+          ? colorPreset
+          : presetBand?.eggColor === 'mixte'
+            ? 'roux'
+            : ''
       setBand(bandId ?? bands.find((b) => b.status === 'active')?.id ?? bands[0]?.id ?? '')
       setChannel(channelPreset ?? 'ferme')
+      setColor(resolvedColor)
       setPrice('')
       setEffectiveFrom(today)
       setNote('')
     }
     setError('')
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, editing?.id, bandId, channelPreset])
+  }, [open, editing?.id, bandId, channelPreset, colorPreset])
+
+  const selectedBand = bands.find((b) => b.id === band)
+  const isMixte = selectedBand?.eggColor === 'mixte'
+  const resolvedColor: EggColor | null = isMixte
+    ? color === 'roux' || color === 'blanc'
+      ? color
+      : null
+    : bandLotColor(selectedBand)
 
   const priceNum = Number(price)
   const priceValid = Number.isInteger(priceNum) && priceNum > 0
@@ -62,6 +83,10 @@ export function PriceChangeModal({ open, onClose, bandId, channel: channelPreset
     if (!store) return
     if (!band) {
       setError('Choisissez une bande.')
+      return
+    }
+    if (!resolvedColor) {
+      setError('Choisissez la couleur des œufs : cette bande est mixte (roux et blanc).')
       return
     }
     if (!priceValid) {
@@ -74,6 +99,7 @@ export function PriceChangeModal({ open, onClose, bandId, channel: channelPreset
     }
     const payload = {
       bandId: band,
+      eggColor: resolvedColor,
       channel,
       priceFcfa: priceNum,
       effectiveFrom,
@@ -89,7 +115,10 @@ export function PriceChangeModal({ open, onClose, bandId, channel: channelPreset
     onClose()
   }
 
-  const bandName = bands.find((b) => b.id === band)?.name ?? ''
+  const bandName = selectedBand?.name ?? ''
+  const priceLabel = isMixte && resolvedColor
+    ? `Prix du plateau — ${bandName} (${EGG_COLOR_LABEL[resolvedColor]}) (FCFA)`
+    : `Prix du plateau${bandName ? ` — ${bandName}` : ''} (FCFA)`
 
   return (
     <Modal
@@ -116,7 +145,11 @@ export function PriceChangeModal({ open, onClose, bandId, channel: channelPreset
             id="pc-band"
             className="field-input"
             value={band}
-            onChange={(e) => setBand(e.target.value)}
+            onChange={(e) => {
+              const nb = bands.find((b) => b.id === e.target.value)
+              setBand(e.target.value)
+              setColor(nb?.eggColor === 'mixte' ? 'roux' : '')
+            }}
             disabled={!!bandId && !editing}
           >
             {bands
@@ -128,6 +161,32 @@ export function PriceChangeModal({ open, onClose, bandId, channel: channelPreset
               ))}
           </select>
         </div>
+        {isMixte ? (
+          <div className="flex flex-col gap-1.5">
+            <span className="text-sm font-semibold" id="pc-color-label">
+              Couleur des œufs
+            </span>
+            <div className="flex gap-2" role="radiogroup" aria-labelledby="pc-color-label">
+              {(['roux', 'blanc'] as EggColor[]).map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  role="radio"
+                  aria-checked={color === c}
+                  className="chip cursor-pointer"
+                  style={
+                    color === c
+                      ? { background: 'var(--accent)', color: 'var(--accent-text)', borderColor: 'transparent' }
+                      : undefined
+                  }
+                  onClick={() => setColor(c)}
+                >
+                  {EGG_COLOR_LABEL[c]}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
         <div className="flex flex-col gap-1.5">
           <span className="text-sm font-semibold" id="pc-channel-label">
             Canal
@@ -143,7 +202,7 @@ export function PriceChangeModal({ open, onClose, bandId, channel: channelPreset
           />
         </div>
         <Field
-          label={`Prix du plateau${bandName ? ` — ${bandName}` : ''} (FCFA)`}
+          label={priceLabel}
           type="number"
           inputMode="numeric"
           min={1}

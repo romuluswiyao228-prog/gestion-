@@ -26,13 +26,16 @@ import {
   saleAmounts,
   salesTotalInRange,
   stockByBand,
+  stockOf,
+  stockTotalByColor,
   supplyStock,
+  totalsByColor,
   treasury,
 } from '../lib/calc'
 import { addDays, formatDateFR, isISODate, todayISO } from '../lib/dates'
 import { fcfa, formatPO } from '../lib/format'
-import { eggColorLabel, PAYMENT_METHOD_LABEL, SUPPLY_CATEGORY_LABEL } from '../lib/labels'
-import type { Band, ProductionEntry } from '../data/types'
+import { eggColorLabel, EGG_COLOR_LABEL, PAYMENT_METHOD_LABEL, SUPPLY_CATEGORY_LABEL } from '../lib/labels'
+import type { Band, EggColor, ProductionEntry } from '../data/types'
 
 function rangeFromParams(sp: URLSearchParams): { from: string; to: string } {
   const from = sp.get('from') ?? ''
@@ -171,6 +174,14 @@ export function ReportPage() {
   const grandTotal = bandTotals.reduce((a, t) => a + t.total, 0)
   const grandBroken = bandTotals.reduce((a, t) => a + t.broken, 0)
 
+  // Totaux par couleur de lot (toutes bandes, mixtes comprises).
+  const colorTotals = useMemo(
+    () => totalsByColor(entries, bands, range, eggsPerTray),
+    [entries, bands, range, eggsPerTray],
+  )
+  const hasColorData = colorTotals.roux.eggs + colorTotals.roux.brokenEggs +
+    colorTotals.blanc.eggs + colorTotals.blanc.brokenEggs > 0
+
   // ---------- Ventes de la période, par bande ----------
   const salesByBand = useMemo(() => {
     const rangeSales = sales.filter((s) => s.date >= range.from && s.date <= range.to)
@@ -302,6 +313,10 @@ export function ReportPage() {
     () => stockByBand(eggMovements, bands.map((b) => b.id)),
     [eggMovements, bands],
   )
+  const eggStocksByColor = useMemo(
+    () => stockTotalByColor(eggMovements, bands),
+    [eggMovements, bands],
+  )
   const supplyRows = useMemo(
     () =>
       supplyItems
@@ -340,7 +355,16 @@ export function ReportPage() {
         String(grandBroken),
         String(grandTotal),
       ].join(';')
-      csv = [header, ...rows, totalsRow].join('\n')
+      const colorRows = hasColorData
+        ? (['roux', 'blanc'] as EggColor[]).map((c) =>
+            [
+              `Œufs ${c === 'roux' ? 'roux' : 'blanc'}`,
+              String(colorTotals[c].eggs + colorTotals[c].brokenEggs),
+              String(colorTotals[c].brokenEggs),
+            ].join(';'),
+          )
+        : []
+      csv = [header, ...rows, totalsRow, ...colorRows].join('\n')
       name = `production-${range.from}-au-${range.to}.csv`
     } else if (report === 'bilan') {
       csv = [
@@ -351,6 +375,8 @@ export function ReportPage() {
         `À encaisser;${aEncaisserTotal}`,
         `Trésorerie;${treso.solde}`,
         `Production (œufs);${prodTotalPeriod}`,
+        `Production œufs roux (œufs);${colorTotals.roux.eggs + colorTotals.roux.brokenEggs}`,
+        `Production œufs blancs (œufs);${colorTotals.blanc.eggs + colorTotals.blanc.brokenEggs}`,
         `Coût / plateau;${costTray ?? ''}`,
       ].join('\n')
       name = `bilan-${range.from}-au-${range.to}.csv`
@@ -366,7 +392,15 @@ export function ReportPage() {
       csv = [
         'Article;Catégorie;Unité;Stock',
         ...supplyRows.map((r) => [r.item.name, SUPPLY_CATEGORY_LABEL[r.item.category], r.item.unit, r.stock].join(';')),
-        ...bands.map((b) => [`Œufs — ${b.name}`, 'Œufs', 'œufs', eggStocks.get(b.id) ?? 0].join(';')),
+        ...bands.flatMap((b) =>
+          b.eggColor === 'mixte'
+            ? (['roux', 'blanc'] as EggColor[]).map((c) =>
+                [`Œufs — ${b.name} (${EGG_COLOR_LABEL[c]})`, 'Œufs', 'œufs', stockOf(eggMovements, b.id, c, bands)].join(';'),
+              )
+            : [`Œufs — ${b.name}`, 'Œufs', 'œufs', eggStocks.get(b.id) ?? 0].join(';'),
+        ),
+        ['Œufs roux — total', 'Œufs', 'œufs', Math.max(0, eggStocksByColor.roux)].join(';'),
+        ['Œufs blancs — total', 'Œufs', 'œufs', Math.max(0, eggStocksByColor.blanc)].join(';'),
       ].join('\n')
       name = 'etat-stocks.csv'
     } else {
@@ -532,6 +566,45 @@ export function ReportPage() {
                 </table>
               </div>
             </section>
+
+            {/* Totaux par couleur */}
+            {hasColorData ? (
+              <section>
+                <h3 className="font-bold mb-2">Totaux par couleur</h3>
+                <table className="w-full text-sm border-collapse">
+                  <thead>
+                    <tr>
+                      <th className="text-left py-1.5 pr-3 border-b-2 border-black/20">Couleur</th>
+                      <th className="text-right py-1.5 px-3 border-b-2 border-black/20">Œufs sains</th>
+                      <th className="text-right py-1.5 px-3 border-b-2 border-black/20">Cassés</th>
+                      <th className="text-right py-1.5 pl-3 border-b-2 border-black/20">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(['roux', 'blanc'] as EggColor[]).map((c) => {
+                      const t = colorTotals[c]
+                      const total = t.eggs + t.brokenEggs
+                      return (
+                        <tr key={c}>
+                          <td className="py-1 pr-3 border-b border-black/10 font-semibold">
+                            {EGG_COLOR_LABEL[c]}
+                          </td>
+                          <td className="text-right py-1 px-3 border-b border-black/10 tabular-nums">
+                            {t.eggs > 0 ? formatPO(t.eggs, eggsPerTray) : '—'}
+                          </td>
+                          <td className="text-right py-1 px-3 border-b border-black/10 tabular-nums">
+                            {t.brokenEggs > 0 ? t.brokenEggs : '—'}
+                          </td>
+                          <td className="text-right py-1 pl-3 border-b border-black/10 tabular-nums font-semibold">
+                            {total > 0 ? formatPO(total, eggsPerTray) : '—'}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </section>
+            ) : null}
 
             {/* Lecture */}
             <section>
@@ -817,17 +890,48 @@ export function ReportPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {bands.map((b) => {
+                    {bands.flatMap((b) => {
+                      if (b.eggColor === 'mixte') {
+                        return (['roux', 'blanc'] as EggColor[]).map((c) => {
+                          const s = stockOf(eggMovements, b.id, c, bands)
+                          return (
+                            <tr key={`${b.id}-${c}`}>
+                              <td className="py-1 pr-3 border-b border-black/10">
+                                {b.name} — {EGG_COLOR_LABEL[c]}
+                              </td>
+                              <td className="text-right py-1 pl-3 border-b border-black/10 tabular-nums">
+                                {s > 0 ? `${formatPO(s, eggsPerTray)} (${s.toLocaleString('fr-FR')})` : '—'}
+                              </td>
+                            </tr>
+                          )
+                        })
+                      }
                       const s = eggStocks.get(b.id) ?? 0
-                      return (
+                      return [
                         <tr key={b.id}>
                           <td className="py-1 pr-3 border-b border-black/10">{b.name}</td>
                           <td className="text-right py-1 pl-3 border-b border-black/10 tabular-nums">
                             {s > 0 ? `${formatPO(s, eggsPerTray)} (${s.toLocaleString('fr-FR')})` : '—'}
                           </td>
-                        </tr>
-                      )
+                        </tr>,
+                      ]
                     })}
+                    <tr>
+                      <td className="py-1.5 pr-3 border-t-2 border-black/30 font-bold">Œufs roux (total)</td>
+                      <td className="text-right py-1.5 pl-3 border-t-2 border-black/30 tabular-nums font-bold">
+                        {eggStocksByColor.roux !== 0
+                          ? `${formatPO(Math.max(0, eggStocksByColor.roux), eggsPerTray)} (${Math.max(0, eggStocksByColor.roux).toLocaleString('fr-FR')})`
+                          : '—'}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="py-1.5 pr-3 border-t border-black/30 font-bold">Œufs blancs (total)</td>
+                      <td className="text-right py-1.5 pl-3 border-t border-black/30 tabular-nums font-bold">
+                        {eggStocksByColor.blanc !== 0
+                          ? `${formatPO(Math.max(0, eggStocksByColor.blanc), eggsPerTray)} (${Math.max(0, eggStocksByColor.blanc).toLocaleString('fr-FR')})`
+                          : '—'}
+                      </td>
+                    </tr>
                   </tbody>
                 </table>
               </>

@@ -20,6 +20,7 @@ import {
   cashGap,
   dailyExpenses,
   dailyProductionByBand,
+  dailyProductionByColor,
   dailyProductionTotal,
   dailySales,
   datesInRange,
@@ -33,14 +34,16 @@ import {
   salesTotalInRange,
   stockByBand,
   stockOlderThan,
+  stockTotalByColor,
   supplyStock,
+  totalsByColor,
   treasury,
   unpaidSalesForClient,
 } from '../lib/calc'
 import { addDays, formatDateFR, isISODate, MONTHS_FR, todayISO, weekdayFR } from '../lib/dates'
 import { fcfa, formatPO } from '../lib/format'
 import { bandEggLabel, eggColorLabel, SUPPLY_MOVEMENT_LABEL } from '../lib/labels'
-import type { CashMovementKind, MovementKind } from '../data/types'
+import type { CashMovementKind, EggColor, MovementKind } from '../data/types'
 
 const DELAY = 55
 
@@ -136,6 +139,8 @@ export function DashboardPage() {
   }
   const [compare, setCompare] = useState(false)
   const [measure, setMeasure] = useState<Measure>('production')
+  // Regroupement des courbes de production : par bande ou par couleur de lot.
+  const [chartMode, setChartMode] = useState<'bande' | 'couleur'>('bande')
 
   const prevRange = useMemo(() => previousPeriod(range), [range])
   const dates = useMemo(() => datesInRange(range), [range])
@@ -190,6 +195,20 @@ export function DashboardPage() {
     [eggMovements, bands],
   )
   const stockTotal = [...stocks.values()].reduce((a, b) => a + b, 0)
+
+  // Production et stock par couleur de lot (toutes bandes, mixtes comprises).
+  const prodByColor = useMemo(
+    () => totalsByColor(entriesInRange, bands, range, eggsPerTray),
+    [entriesInRange, bands, range, eggsPerTray],
+  )
+  const prodByColorPrev = useMemo(
+    () => totalsByColor(entriesPrev, bands, prevRange, eggsPerTray),
+    [entriesPrev, bands, prevRange, eggsPerTray],
+  )
+  const stockByColor = useMemo(
+    () => stockTotalByColor(eggMovements, bands),
+    [eggMovements, bands],
+  )
   const avgRate = useMemo(
     () => averageLayingRate(entriesInRange, bands, headcountChanges, eggsPerTray),
     [entriesInRange, bands, headcountChanges, eggsPerTray],
@@ -447,6 +466,7 @@ export function DashboardPage() {
   // ---------- Données du graphique ----------
   const chartData = useMemo(() => {
     const prodByBand = dailyProductionByBand(entriesInRange, bands, eggsPerTray)
+    const prodByColorDay = dailyProductionByColor(entriesInRange, bands, eggsPerTray)
     const prodTotal = dailyProductionTotal(entriesInRange, eggsPerTray)
     const salesMap = dailySales(sales, saleLines, eggsPerTray)
     const expMap = dailyExpenses(expenses)
@@ -461,6 +481,11 @@ export function DashboardPage() {
     const valueAt = (date: string, key: string): number => {
       switch (measure) {
         case 'production':
+          if (chartMode === 'couleur') {
+            if (key === 'general') return at(prodTotal, date) / eggsPerTray
+            const cm = prodByColorDay.get(key as EggColor)
+            return cm ? (cm.get(date) ?? 0) / eggsPerTray : 0
+          }
           if (key === 'general') return (at(prodTotal, date)) / eggsPerTray
           return (at(prodByBand.get(key), date)) / eggsPerTray
         case 'ventes':
@@ -496,14 +521,26 @@ export function DashboardPage() {
         colorVar: 'var(--chart-general)',
         isGeneral: true,
       })
-      for (const b of activeBands) {
-        series.push({
-          key: b.id,
-          label: b.name,
-          sublabel: eggColorLabel(b.eggColor),
-          values: dates.map((d) => valueAt(d, b.id)),
-          colorVar: `var(--series-${(activeBands.indexOf(b) % 4) + 1})`,
-        })
+      if (chartMode === 'couleur') {
+        // Les bandes mixtes comptent dans les deux couleurs selon leur saisie.
+        for (const c of ['roux', 'blanc'] as EggColor[]) {
+          series.push({
+            key: c,
+            label: c === 'roux' ? 'Roux' : 'Blanc',
+            values: dates.map((d) => valueAt(d, c)),
+            colorVar: c === 'roux' ? 'var(--series-1)' : 'var(--series-2)',
+          })
+        }
+      } else {
+        for (const b of activeBands) {
+          series.push({
+            key: b.id,
+            label: b.name,
+            sublabel: eggColorLabel(b.eggColor),
+            values: dates.map((d) => valueAt(d, b.id)),
+            colorVar: `var(--series-${(activeBands.indexOf(b) % 4) + 1})`,
+          })
+        }
       }
     } else {
       const label = MEASURES.find((m) => m.key === measure)?.label ?? ''
@@ -535,7 +572,7 @@ export function DashboardPage() {
 
     return { series, prevValues, summary }
   }, [
-    measure, dates, prevDates, entriesInRange, entriesPrev, bands, activeBands,
+    measure, chartMode, dates, prevDates, entriesInRange, entriesPrev, bands, activeBands,
     eggsPerTray, sales, saleLines, expenses, range, compare,
   ])
 
@@ -1008,6 +1045,39 @@ export function DashboardPage() {
           value={hasCashData ? fcfa(tresorerie.solde) : '—'}
           revealDelay={DELAY * 11}
         />
+        {(['roux', 'blanc'] as EggColor[]).map((c, i) => {
+          const t = prodByColor[c]
+          const tPrev = prodByColorPrev[c]
+          const stock = stockByColor[c]
+          const hasData = t.eggs > 0 || t.brokenEggs > 0 || stock !== 0
+          return (
+            <StatCard
+              key={c}
+              label={`Œufs ${c === 'roux' ? 'roux' : 'blanc'}`}
+              value={
+                !hasData ? (
+                  '—'
+                ) : (
+                  <span className="flex flex-col gap-0.5">
+                    <span className="tabular-nums">
+                      {formatPO(t.eggs + t.brokenEggs, eggsPerTray)}
+                    </span>
+                    <span className="text-xs font-normal text-secondary tabular-nums">
+                      stock {formatPO(Math.max(0, stock), eggsPerTray)}
+                      {t.eggs !== tPrev.eggs && tPrev.eggs + tPrev.brokenEggs > 0 ? (
+                        <span className={`trend ml-1 ${t.eggs >= tPrev.eggs ? 'up' : 'down'}`}>
+                          {t.eggs >= tPrev.eggs ? '+' : ''}
+                          {(((t.eggs - tPrev.eggs) / Math.max(1, tPrev.eggs)) * 100).toFixed(0)} %
+                        </span>
+                      ) : null}
+                    </span>
+                  </span>
+                )
+              }
+              revealDelay={DELAY * 12 + i}
+            />
+          )
+        })}
       </div>
       {(sales.length === 0 || expenses.length === 0) && productionEntries.length > 0 ? (
         <p className="text-xs text-secondary -mt-2">
@@ -1075,6 +1145,32 @@ export function DashboardPage() {
                 )
               })}
             </div>
+            {measure === 'production' ? (
+              <div className="flex gap-1.5" role="tablist" aria-label="Regroupement des courbes">
+                {(
+                  [
+                    ['bande', 'Par bande'],
+                    ['couleur', 'Par couleur'],
+                  ] as const
+                ).map(([k, label]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    role="tab"
+                    aria-selected={chartMode === k}
+                    onClick={() => setChartMode(k)}
+                    className="chip cursor-pointer"
+                    style={
+                      chartMode === k
+                        ? { background: 'var(--accent)', color: 'var(--accent-text)', borderColor: 'transparent' }
+                        : undefined
+                    }
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
           </div>
 
           {!measureHasData ? (

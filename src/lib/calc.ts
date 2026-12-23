@@ -3,6 +3,7 @@ import type {
   CashMovement,
   Channel,
   Client,
+  EggColor,
   EggMovement,
   Expense,
   ExpenseCategory,
@@ -147,6 +148,25 @@ export function bandById(bands: Band[], id: string | null): Band | undefined {
   return bands.find((b) => b.id === id)
 }
 
+/** Couleur de lot « simple » d'une bande : null pour une bande mixte. */
+export function bandLotColor(band: Band | null | undefined): EggColor | null {
+  if (!band || band.eggColor === 'mixte') return null
+  return band.eggColor
+}
+
+/**
+ * Couleur de lot effective d'une saisie, d'un mouvement ou d'une ligne :
+ * sa propre couleur, sinon la couleur de la bande (null pour une bande
+ * mixte sans couleur renseignée).
+ */
+export function lotColorOf(
+  item: { eggColor?: EggColor | null } | null | undefined,
+  band: Band | null | undefined,
+): EggColor | null {
+  if (item?.eggColor === 'roux' || item?.eggColor === 'blanc') return item.eggColor
+  return bandLotColor(band)
+}
+
 /** Effectif en vigueur à une date donnée (dernier changement ≤ date, sinon effectif de la bande). */
 export function headcountAt(
   band: Band,
@@ -158,6 +178,35 @@ export function headcountAt(
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
   const last = relevant[relevant.length - 1]
   return last ? last.headcount : band.headcount
+}
+
+/**
+ * Effectif d'une couleur donnée à une date : pour une bande simple,
+ * identique à headcountAt ; pour une bande mixte, la répartition
+ * (changement le plus récent ≤ date, sinon effectif de la bande).
+ * Null si la répartition n'est pas renseignée.
+ */
+export function headcountAtColor(
+  band: Band,
+  changes: HeadcountChange[],
+  date: string,
+  color: EggColor,
+): number | null {
+  if (band.eggColor !== 'mixte') return headcountAt(band, changes, date)
+  const relevant = changes
+    .filter((c) => c.bandId === band.id && c.date <= date)
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+  const last = relevant[relevant.length - 1]
+  const split = last
+    ? color === 'roux'
+      ? last.headcountRoux
+      : last.headcountBlanc
+    : color === 'roux'
+      ? band.headcountRoux
+      : band.headcountBlanc
+  if (split !== null && split !== undefined) return split
+  // Repli sur la répartition actuelle de la bande.
+  return color === 'roux' ? (band.headcountRoux ?? null) : (band.headcountBlanc ?? null)
 }
 
 /** Taux de ponte : œufs pondus (sains + cassés) / effectif × 100. Null si effectif inconnu. */
@@ -174,8 +223,14 @@ export function entryLayingRate(
   eggsPerTray: number,
 ): number | null {
   if (!band) return null
+  const eggs = entry.trays * eggsPerTray + entry.looseEggs + entry.brokenEggs
+  if (band.eggColor === 'mixte') {
+    const color = lotColorOf(entry, band)
+    if (!color) return null
+    return layingRatePct(eggs, headcountAtColor(band, changes, entry.date, color))
+  }
   const headcount = headcountAt(band, changes, entry.date)
-  return layingRatePct(entry.trays * eggsPerTray + entry.looseEggs + entry.brokenEggs, headcount)
+  return layingRatePct(eggs, headcount)
 }
 
 /**
@@ -188,12 +243,15 @@ export function diffVsPreviousDay(
   date: string,
   eggsPerTray: number,
 ): number | null {
-  const today = entries.find((e) => e.bandId === bandId && e.date === date)
-  const yesterday = entries.find((e) => e.bandId === bandId && e.date === addDaysLocal(date, -1))
-  if (!today || !yesterday) return null
-  const diff =
-    healthyEggs(today, eggsPerTray) - healthyEggs(yesterday, eggsPerTray)
-  return diff / eggsPerTray
+  const dayEggs = (d: string) =>
+    entries
+      .filter((e) => e.bandId === bandId && e.date === d)
+      .reduce((a, e) => a + healthyEggs(e, eggsPerTray), 0)
+  const d1 = addDaysLocal(date, -1)
+  const hasToday = entries.some((e) => e.bandId === bandId && e.date === date)
+  const hasYesterday = entries.some((e) => e.bandId === bandId && e.date === d1)
+  if (!hasToday || !hasYesterday) return null
+  return (dayEggs(date) - dayEggs(d1)) / eggsPerTray
 }
 
 function addDaysLocal(iso: string, days: number): string {
@@ -224,13 +282,159 @@ export function averageLayingRate(
   for (const e of entries) {
     const band = bandById(bands, e.bandId)
     if (!band) continue
+    const eggsEntry = e.trays * eggsPerTray + e.looseEggs + e.brokenEggs
+    if (band.eggColor === 'mixte') {
+      // Une couleur ne compte que si elle a une saisie ET un effectif renseigné.
+      const color = lotColorOf(e, band)
+      if (!color) continue
+      const hc = headcountAtColor(band, changes, e.date, color)
+      if (hc === null || hc <= 0) continue
+      eggs += eggsEntry
+      headcount += hc
+      continue
+    }
     const hc = headcountAt(band, changes, e.date)
+    if (hc === null || hc <= 0) continue
+    eggs += eggsEntry
+    headcount += hc
+  }
+  if (headcount <= 0) return null
+  return (eggs / headcount) * 100
+}
+
+// ==================== Couleurs de lot (bandes mixtes) ====================
+
+/**
+ * Stock d'œufs d'une couleur pour une bande : cumul signé des mouvements
+ * de cette couleur. `bands` permet de résoudre la couleur des anciens
+ * mouvements sans champ eggColor.
+ */
+export function stockOf(
+  movements: EggMovement[],
+  bandId: string,
+  color: EggColor,
+  bands: Band[] = [],
+): number {
+  const band = bandById(bands, bandId)
+  let total = 0
+  for (const m of movements) {
+    if (m.bandId !== bandId) continue
+    if (lotColorOf(m, band) === color) total += m.eggs
+  }
+  return total
+}
+
+/** Stock total par couleur, toutes bandes confondues. */
+export function stockTotalByColor(
+  movements: EggMovement[],
+  bands: Band[],
+): Record<EggColor, number> {
+  const out: Record<EggColor, number> = { roux: 0, blanc: 0 }
+  for (const m of movements) {
+    const band = bandById(bands, m.bandId)
+    const c = lotColorOf(m, band)
+    if (c) out[c] += m.eggs
+  }
+  return out
+}
+
+/** Production (totaux) d'une couleur pour une bande sur une plage. */
+export function productionOf(
+  entries: ProductionEntry[],
+  bandId: string,
+  color: EggColor,
+  range: DateRange,
+  bands: Band[],
+  eggsPerTray: number,
+): ProductionTotals {
+  const band = bandById(bands, bandId)
+  return productionTotals(
+    entries.filter(
+      (e) =>
+        e.bandId === bandId &&
+        e.date >= range.from &&
+        e.date <= range.to &&
+        lotColorOf(e, band) === color,
+    ),
+    eggsPerTray,
+  )
+}
+
+/**
+ * Taux de ponte d'une couleur pour une bande sur une plage :
+ * œufs pondus de cette couleur ÷ effectif de cette couleur.
+ * Ne compte que les saisies dont la couleur a un effectif renseigné.
+ * Null si aucune saisie comptable.
+ */
+export function layingRate(
+  entries: ProductionEntry[],
+  bands: Band[],
+  changes: HeadcountChange[],
+  bandId: string,
+  color: EggColor,
+  range: DateRange,
+  eggsPerTray: number,
+): number | null {
+  const band = bandById(bands, bandId)
+  if (!band) return null
+  let eggs = 0
+  let headcount = 0
+  for (const e of entries) {
+    if (e.bandId !== bandId || e.date < range.from || e.date > range.to) continue
+    if (lotColorOf(e, band) !== color) continue
+    const hc = headcountAtColor(band, changes, e.date, color)
     if (hc === null || hc <= 0) continue
     eggs += e.trays * eggsPerTray + e.looseEggs + e.brokenEggs
     headcount += hc
   }
   if (headcount <= 0) return null
   return (eggs / headcount) * 100
+}
+
+/** Totaux de production par couleur sur toutes les bandes, sur une plage. */
+export function totalsByColor(
+  entries: ProductionEntry[],
+  bands: Band[],
+  range: DateRange,
+  eggsPerTray: number,
+): Record<EggColor, ProductionTotals> {
+  const out: Record<EggColor, ProductionTotals> = {
+    roux: emptyTotals(),
+    blanc: emptyTotals(),
+  }
+  for (const e of entries) {
+    if (e.date < range.from || e.date > range.to) continue
+    const band = bandById(bands, e.bandId)
+    const c = lotColorOf(e, band)
+    if (!c) continue
+    const t = out[c]
+    t.trays += e.trays
+    t.looseEggs += e.looseEggs
+    t.brokenEggs += e.brokenEggs
+    t.eggs += e.trays * eggsPerTray + e.looseEggs
+    t.healthy += healthyEggs(e, eggsPerTray)
+  }
+  return out
+}
+
+/** Production journalière par couleur (œufs sains), toutes bandes. */
+export function dailyProductionByColor(
+  entries: ProductionEntry[],
+  bands: Band[],
+  eggsPerTray: number,
+): Map<EggColor, Map<string, number>> {
+  const map: Map<EggColor, Map<string, number>> = new Map([
+    ['roux', new Map()],
+    ['blanc', new Map()],
+  ])
+  for (const e of entries) {
+    const band = bandById(bands, e.bandId)
+    const c = lotColorOf(e, band)
+    if (!c) continue
+    const m = map.get(c)!
+    m.set(e.date, (m.get(e.date) ?? 0) + healthyEggs(e, eggsPerTray))
+  }
+  return map
 }
 
 // ==================== Tableau de bord ====================
@@ -535,10 +739,12 @@ export function priceInForce(
   bandId: string,
   channel: Channel,
   date: string,
+  color?: EggColor | null,
 ): PriceChange | null {
   let best: PriceChange | null = null
   for (const c of priceChanges) {
     if (c.bandId !== bandId || c.channel !== channel || c.effectiveFrom > date) continue
+    if (color && c.eggColor !== color) continue
     if (!best || c.effectiveFrom > best.effectiveFrom) best = c
   }
   return best

@@ -13,9 +13,14 @@ import { useToast } from '../components/ui/toast-context'
 import {
   averageLayingRate,
   bandById,
+  bandLotColor,
   brokenTotal,
   diffVsPreviousDay,
   entryLayingRate,
+  headcountAt,
+  headcountAtColor,
+  layingRatePct,
+  lotColorOf,
   productionByDate,
   stockByBand,
 } from '../lib/calc'
@@ -23,8 +28,8 @@ import { addDays, formatDateFR, todayISO } from '../lib/dates'
 import { formatPO, parsePO } from '../lib/format'
 import { useData } from '../data/hooks'
 import { BandTag } from '../components/BandTag'
-import { bandOptionLabel } from '../lib/labels'
-import type { FarmEvent, ProductionEntry } from '../data/types'
+import { bandOptionLabel, EGG_COLOR_LABEL } from '../lib/labels'
+import type { Band, EggColor, FarmEvent, ProductionEntry } from '../data/types'
 
 interface RowState {
   quick: string
@@ -35,6 +40,16 @@ interface RowState {
 
 const emptyRow: RowState = { quick: '', trays: '', loose: '', broken: '' }
 
+/** Couleurs de saisie d'une bande : une seule pour une bande simple, deux pour une mixte. */
+function slotsOf(band: Band): (EggColor | null)[] {
+  return band.eggColor === 'mixte' ? ['roux', 'blanc'] : [bandLotColor(band)]
+}
+
+/** Clé d'une ligne de saisie : bande seule, ou bande:couleur pour une mixte. */
+function rowKey(bandId: string, color: EggColor | null): string {
+  return color ? `${bandId}:${color}` : bandId
+}
+
 function toRow(e: ProductionEntry | undefined, eggsPerTray: number): RowState {
   if (!e) return { ...emptyRow }
   return {
@@ -43,6 +58,23 @@ function toRow(e: ProductionEntry | undefined, eggsPerTray: number): RowState {
     loose: String(e.looseEggs),
     broken: String(e.brokenEggs),
   }
+}
+
+/** Taux de ponte d'une saisie en cours pour une bande et une couleur de lot. */
+function draftRate(
+  band: Band,
+  color: EggColor | null,
+  eggs: number,
+  changes: Parameters<typeof headcountAt>[1],
+  date: string,
+): number | null {
+  if (band.eggColor === 'mixte') {
+    if (!color) {
+      return layingRatePct(eggs, headcountAt(band, changes, date))
+    }
+    return layingRatePct(eggs, headcountAtColor(band, changes, date, color))
+  }
+  return layingRatePct(eggs, headcountAt(band, changes, date))
 }
 
 function toInt(s: string): number | null {
@@ -77,12 +109,18 @@ export function ProductionPage() {
   const [editing, setEditing] = useState<ProductionEntry | null>(null)
 
   // Le formulaire part vide : chaque enregistrement ajoute une saisie
-  // (plusieurs saisies par jour et par bande s'additionnent).
+  // (plusieurs saisies par jour et par bande s'additionnent). Une bande
+  // mixte a deux sous-lignes, une par couleur de lot.
   useEffect(() => {
     const next: Record<string, RowState> = {}
     for (const b of activeBands) {
-      next[b.id] =
-        editing && editing.bandId === b.id ? toRow(editing, eggsPerTray) : { ...emptyRow }
+      for (const c of slotsOf(b)) {
+        const k = rowKey(b.id, c)
+        next[k] =
+          editing && editing.bandId === b.id && lotColorOf(editing, b) === c
+            ? toRow(editing, eggsPerTray)
+            : { ...emptyRow }
+      }
     }
     setRows(next)
     setRowErrors({})
@@ -123,6 +161,7 @@ export function ProductionPage() {
 
   const validateAndCollect = (): {
     bandId: string
+    eggColor: EggColor | null
     trays: number
     looseEggs: number
     brokenEggs: number
@@ -131,38 +170,36 @@ export function ProductionPage() {
     const errors: Record<string, string> = {}
     const out: {
       bandId: string
+      eggColor: EggColor | null
       trays: number
       looseEggs: number
       brokenEggs: number
       entryId?: string
     }[] = []
     for (const b of activeBands) {
-      const r = rows[b.id] ?? emptyRow
-      const trays = toInt(r.trays)
-      const loose = toInt(r.loose)
-      const broken = toInt(r.broken)
-      if (trays === null || loose === null || broken === null) {
-        errors[b.id] = 'Valeurs invalides (entiers positifs ou nuls).'
-        continue
-      }
-      const editId = editing && editing.bandId === b.id ? editing.id : undefined
-      // Les lignes restées à zéro ne créent pas de saisie (sauf modification).
-      if (!editId && trays === 0 && loose === 0 && broken === 0) continue
-      if (loose >= eggsPerTray) {
-        // conversion automatique proposée : on normalise
-        const extra = Math.floor(loose / eggsPerTray)
+      for (const c of slotsOf(b)) {
+        const k = rowKey(b.id, c)
+        const r = rows[k] ?? emptyRow
+        const trays = toInt(r.trays)
+        const loose = toInt(r.loose)
+        const broken = toInt(r.broken)
+        if (trays === null || loose === null || broken === null) {
+          errors[k] = 'Valeurs invalides (entiers positifs ou nuls).'
+          continue
+        }
+        const editId =
+          editing && editing.bandId === b.id && lotColorOf(editing, b) === c ? editing.id : undefined
+        // Une sous-ligne restée à zéro n'est pas enregistrée (sauf modification).
+        if (!editId && trays === 0 && loose === 0 && broken === 0) continue
+        const norm =
+          loose >= eggsPerTray
+            ? { trays: trays + Math.floor(loose / eggsPerTray), looseEggs: loose % eggsPerTray }
+            : { trays, looseEggs: loose }
         out.push({
           bandId: b.id,
-          trays: trays + extra,
-          looseEggs: loose % eggsPerTray,
-          brokenEggs: broken,
-          entryId: editId,
-        })
-      } else {
-        out.push({
-          bandId: b.id,
-          trays,
-          looseEggs: loose,
+          eggColor: c,
+          trays: norm.trays,
+          looseEggs: norm.looseEggs,
           brokenEggs: broken,
           entryId: editId,
         })
@@ -222,7 +259,7 @@ export function ProductionPage() {
   }
 
   const exportCSV = () => {
-    const header = 'Date;Bande;Plateaux;Œufs détachés;Cassés;Total œufs;Taux de ponte %\n'
+    const header = 'Date;Bande;Couleur;Plateaux;Œufs détachés;Cassés;Total œufs;Taux de ponte %\n'
     const lines = history.map((e) => {
       const band = bandById(bands, e.bandId)
       const rate = entryLayingRate(e, band, headcountChanges, eggsPerTray)
@@ -230,6 +267,7 @@ export function ProductionPage() {
       return [
         e.date,
         band?.name ?? e.bandId,
+        lotColorOf(e, band) ? EGG_COLOR_LABEL[lotColorOf(e, band)!] : '',
         e.trays,
         e.looseEggs,
         e.brokenEggs,
@@ -311,15 +349,17 @@ export function ProductionPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams])
 
-  // Total en direct de toutes les bandes (sains + cassés).
+  // Total en direct de toutes les bandes (sains + cassés), toutes couleurs.
   const grandTotalEggs = useMemo(() => {
     let total = 0
     for (const b of activeBands) {
-      const r = rows[b.id] ?? emptyRow
-      const trays = Number(r.trays) || 0
-      const loose = Number(r.loose) || 0
-      const broken = Number(r.broken) || 0
-      total += trays * eggsPerTray + Math.min(loose, eggsPerTray - 1) + broken
+      for (const c of slotsOf(b)) {
+        const r = rows[rowKey(b.id, c)] ?? emptyRow
+        const trays = Number(r.trays) || 0
+        const loose = Number(r.loose) || 0
+        const broken = Number(r.broken) || 0
+        total += trays * eggsPerTray + Math.min(loose, eggsPerTray - 1) + broken
+      }
     }
     return total
   }, [rows, activeBands, eggsPerTray])
@@ -400,18 +440,139 @@ export function ProductionPage() {
 
           <form onSubmit={onSubmit} className="flex flex-col gap-4">
             {activeBands.map((b) => {
-              const r = rows[b.id] ?? emptyRow
-              const trays = Number(r.trays) || 0
-              const loose = Number(r.loose) || 0
-              const broken = Number(r.broken) || 0
-              const sains = trays * eggsPerTray + Math.min(loose, eggsPerTray - 1)
-              const rate = entryLayingRate(
-                { id: '', date, bandId: b.id, trays, looseEggs: loose, brokenEggs: broken },
-                b,
-                headcountChanges,
-                eggsPerTray,
-              )
-              const looseOverflow = loose >= eggsPerTray
+              const colors = slotsOf(b)
+              const isMixte = b.eggColor === 'mixte'
+              // Totaux de la bande, toutes couleurs confondues.
+              let bandSains = 0
+              let bandBroken = 0
+              const colorTotals = colors.map((c) => {
+                const r = rows[rowKey(b.id, c)] ?? emptyRow
+                const trays = Number(r.trays) || 0
+                const loose = Number(r.loose) || 0
+                const broken = Number(r.broken) || 0
+                const sains = trays * eggsPerTray + Math.min(loose, eggsPerTray - 1)
+                bandSains += sains
+                bandBroken += broken
+                return { color: c, sains, broken, total: sains + broken }
+              })
+              const bandEggs = bandSains + bandBroken
+              const bandRate = draftRate(b, null, bandEggs, headcountChanges, date)
+
+              const renderFields = (color: EggColor | null) => {
+                const k = rowKey(b.id, color)
+                const r = rows[k] ?? emptyRow
+                const trays = Number(r.trays) || 0
+                const loose = Number(r.loose) || 0
+                const broken = Number(r.broken) || 0
+                const sains = trays * eggsPerTray + Math.min(loose, eggsPerTray - 1)
+                const eggs = sains + broken
+                const rate = draftRate(b, color, eggs, headcountChanges, date)
+                const looseOverflow = loose >= eggsPerTray
+                const ct = colorTotals.find((t) => t.color === color)
+                return (
+                  <div key={k} className="flex flex-col gap-3">
+                    {isMixte ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-sm font-bold">{color ? EGG_COLOR_LABEL[color] : ''}</p>
+                        <p className="text-xs text-secondary tabular-nums">
+                          {ct && ct.total > 0
+                            ? `${formatPO(ct.sains, eggsPerTray)} sains · ${ct.broken} cassés · ${formatPO(ct.total, eggsPerTray)} total`
+                            : 'Aucune saisie'}
+                        </p>
+                      </div>
+                    ) : null}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      {!isMixte ? (
+                        <p className="text-xs text-secondary">
+                          {rate === null ? (
+                            'Renseigne l’effectif de la bande pour voir le taux de ponte.'
+                          ) : rate > 100 ? (
+                            <span className="alert">Taux supérieur à 100 % — vérifie l’effectif de la bande ou la saisie</span>
+                          ) : (
+                            `Taux de ponte : ${rate.toFixed(1)} %`
+                          )}
+                        </p>
+                      ) : color ? (
+                        <p className="text-xs text-secondary">
+                          {rate === null ? (
+                            'Effectif de cette couleur non renseigné.'
+                          ) : rate > 100 ? (
+                            <span className="alert">Taux supérieur à 100 % — vérifie l’effectif ou la saisie</span>
+                          ) : (
+                            `Taux de ponte : ${rate.toFixed(1)} %`
+                          )}
+                        </p>
+                      ) : null}
+                      {isMixte ? null : (
+                        <p className="text-sm tabular-nums text-secondary">
+                          Sains {formatPO(sains, eggsPerTray)} · Cassés {broken} · Total{' '}
+                          {formatPO(sains + broken, eggsPerTray)} ({sains + broken} œufs)
+                        </p>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+                      {/* Téléphone : saisie rapide en grand, puis 3 champs sur une rangée */}
+                      <div className="col-span-2 md:col-span-1">
+                        <Field
+                          label="Saisie rapide"
+                          inputMode="text"
+                          enterKeyHint="done"
+                          className="!text-lg font-semibold"
+                          value={r.quick}
+                          onChange={(e) => onQuick(k, e.target.value)}
+                          placeholder="46P22"
+                        />
+                      </div>
+                      <div className="col-span-2 grid grid-cols-3 gap-3 md:contents">
+                        <Field
+                          label="Plateaux"
+                          type="number"
+                          inputMode="numeric"
+                          enterKeyHint="next"
+                          min={0}
+                          step={1}
+                          value={r.trays}
+                          onChange={(e) => setRow(k, { trays: e.target.value, quick: '' })}
+                          error={rowErrors[k]}
+                        />
+                        <Field
+                          label="Œufs détachés"
+                          type="number"
+                          inputMode="numeric"
+                          enterKeyHint="next"
+                          min={0}
+                          step={1}
+                          value={r.loose}
+                          onChange={(e) => setRow(k, { loose: e.target.value, quick: '' })}
+                        />
+                        <Field
+                          label="Cassés"
+                          type="number"
+                          inputMode="numeric"
+                          enterKeyHint="done"
+                          min={0}
+                          step={1}
+                          value={r.broken}
+                          onChange={(e) => setRow(k, { broken: e.target.value, quick: '' })}
+                        />
+                      </div>
+                      <div className="col-span-2 md:col-span-1 flex items-end">
+                        {looseOverflow ? (
+                          <Button type="button" variant="outline" className="!py-2 text-xs" onClick={() => convertLoose(k)}>
+                            Convertir en plateau
+                          </Button>
+                        ) : null}
+                      </div>
+                    </div>
+                    {looseOverflow ? (
+                      <p className="text-xs font-medium" style={{ color: 'var(--danger)' }}>
+                        Les œufs détachés dépassent {eggsPerTray - 1} : conversion en plateau proposée.
+                      </p>
+                    ) : null}
+                  </div>
+                )
+              }
+
               return (
                 <div
                   key={b.id}
@@ -424,80 +585,34 @@ export function ProductionPage() {
                         {b.name}
                         <BandTag band={b} />
                       </p>
-                      <p className="text-xs text-secondary">
-                        {rate === null ? (
-                          'Renseigne l’effectif de la bande pour voir le taux de ponte.'
-                        ) : rate > 100 ? (
-                          <span className="alert">Taux supérieur à 100 % — vérifie l’effectif de la bande ou la saisie</span>
-                        ) : (
-                          `Taux de ponte : ${rate.toFixed(1)} %`
-                        )}
-                      </p>
-                    </div>
-                    <p className="text-sm tabular-nums text-secondary">
-                      Sains {formatPO(sains, eggsPerTray)} · Cassés {broken} · Total{' '}
-                      {formatPO(sains + broken, eggsPerTray)} ({sains + broken} œufs)
-                    </p>
-                  </div>
-                  <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-                    {/* Téléphone : saisie rapide en grand, puis 3 champs sur une rangée */}
-                    <div className="col-span-2 md:col-span-1">
-                      <Field
-                        label="Saisie rapide"
-                        inputMode="text"
-                        enterKeyHint="done"
-                        className="!text-lg font-semibold"
-                        value={r.quick}
-                        onChange={(e) => onQuick(b.id, e.target.value)}
-                        placeholder="46P22"
-                      />
-                    </div>
-                    <div className="col-span-2 grid grid-cols-3 gap-3 md:contents">
-                      <Field
-                        label="Plateaux"
-                        type="number"
-                        inputMode="numeric"
-                        enterKeyHint="next"
-                        min={0}
-                        step={1}
-                        value={r.trays}
-                        onChange={(e) => setRow(b.id, { trays: e.target.value, quick: '' })}
-                        error={rowErrors[b.id]}
-                      />
-                      <Field
-                        label="Œufs détachés"
-                        type="number"
-                        inputMode="numeric"
-                        enterKeyHint="next"
-                        min={0}
-                        step={1}
-                        value={r.loose}
-                        onChange={(e) => setRow(b.id, { loose: e.target.value, quick: '' })}
-                      />
-                      <Field
-                        label="Cassés"
-                        type="number"
-                        inputMode="numeric"
-                        enterKeyHint="done"
-                        min={0}
-                        step={1}
-                        value={r.broken}
-                        onChange={(e) => setRow(b.id, { broken: e.target.value, quick: '' })}
-                      />
-                    </div>
-                    <div className="col-span-2 md:col-span-1 flex items-end">
-                      {looseOverflow ? (
-                        <Button type="button" variant="outline" className="!py-2 text-xs" onClick={() => convertLoose(b.id)}>
-                          Convertir en plateau
-                        </Button>
+                      {isMixte ? (
+                        <p className="text-xs text-secondary">
+                          {bandRate === null ? (
+                            'Renseigne les effectifs par couleur pour voir le taux de ponte.'
+                          ) : bandRate > 100 ? (
+                            <span className="alert">Taux supérieur à 100 % — vérifie les effectifs ou les saisies</span>
+                          ) : (
+                            `Taux de ponte de la bande : ${bandRate.toFixed(1)} %`
+                          )}
+                        </p>
                       ) : null}
                     </div>
+                    {isMixte ? (
+                      <p className="text-sm tabular-nums text-secondary">
+                        {colorTotals
+                          .filter((t) => t.color && t.total > 0)
+                          .map((t) => `${formatPO(t.total, eggsPerTray)} ${t.color === 'roux' ? 'roux' : 'blanc'}`)
+                          .join(' · ') || 'Aucune saisie'}
+                      </p>
+                    ) : null}
                   </div>
-                  {looseOverflow ? (
-                    <p className="text-xs font-medium" style={{ color: 'var(--danger)' }}>
-                      Les œufs détachés dépassent {eggsPerTray - 1} : conversion en plateau proposée.
-                    </p>
-                  ) : null}
+                  {isMixte ? (
+                    <div className="flex flex-col gap-4">
+                      {colors.map((c) => renderFields(c))}
+                    </div>
+                  ) : (
+                    renderFields(colors[0])
+                  )}
                 </div>
               )
             })}
@@ -566,6 +681,14 @@ export function ProductionPage() {
                 header: 'Bande',
                 role: 'title',
                 render: (e) => bandById(bands, e.bandId)?.name ?? '—',
+              },
+              {
+                key: 'couleur',
+                header: 'Couleur',
+                render: (e) => {
+                  const c = lotColorOf(e, bandById(bands, e.bandId))
+                  return c ? <span className="text-secondary text-sm">{EGG_COLOR_LABEL[c]}</span> : '—'
+                },
               },
               { key: 'p', header: 'Plateaux', render: (e) => <span className="tabular-nums">{e.trays}</span> },
               { key: 'o', header: 'Œufs', render: (e) => <span className="tabular-nums">{e.looseEggs}</span> },

@@ -8,12 +8,13 @@ import { GlassCard } from '../components/ui/GlassCard'
 import { Modal } from '../components/ui/Modal'
 import { Segmented } from '../components/ui/Segmented'
 import { useToast } from '../components/ui/toast-context'
-import { stockByBand } from '../lib/calc'
+import { bandLotColor, lotColorOf, stockByBand, stockOf } from '../lib/calc'
 import { formatDateFR, todayISO } from '../lib/dates'
 import { formatPO, parsePO } from '../lib/format'
 import { useData } from '../data/hooks'
 import { SuppliesPanel } from '../components/SuppliesPanel'
-import type { EggMovement, MovementKind } from '../data/types'
+import { EGG_COLOR_LABEL } from '../lib/labels'
+import type { EggColor, EggMovement, MovementKind } from '../data/types'
 
 const MOTIF_TO_KIND: Record<string, MovementKind> = {
   casse: 'casse',
@@ -46,10 +47,25 @@ export function StocksPage() {
   )
   const stockTotal = [...stocks.values()].reduce((a, b) => a + b, 0)
 
+  // Stock par couleur pour les bandes mixtes.
+  const colorStocks = useMemo(() => {
+    const map = new Map<string, Record<EggColor, number>>()
+    for (const b of bands) {
+      if (b.eggColor === 'mixte') {
+        map.set(b.id, {
+          roux: stockOf(eggMovements, b.id, 'roux', bands),
+          blanc: stockOf(eggMovements, b.id, 'blanc', bands),
+        })
+      }
+    }
+    return map
+  }, [eggMovements, bands])
+
   // ---------- Sortie de stock ----------
   const [exitOpen, setExitOpen] = useState(false)
   const exitFormRef = useRef<HTMLFormElement>(null)
   const [exBand, setExBand] = useState('')
+  const [exColor, setExColor] = useState<EggColor | ''>('')
   const [exPO, setExPO] = useState('')
   const [exTrays, setExTrays] = useState('')
   const [exLoose, setExLoose] = useState('')
@@ -59,7 +75,9 @@ export function StocksPage() {
   const [exError, setExError] = useState('')
 
   const openExit = () => {
-    setExBand(bands[0]?.id ?? '')
+    const first = bands[0]
+    setExBand(first?.id ?? '')
+    setExColor(first?.eggColor === 'mixte' ? 'roux' : '')
     setExPO('')
     setExTrays('')
     setExLoose('')
@@ -87,7 +105,15 @@ export function StocksPage() {
       ? traysNum * eggsPerTray + looseNum
       : null
   const parsedQty = parsedPOQty ?? (fieldsQty !== null && fieldsQty > 0 ? fieldsQty : null)
-  const bandStock = exBand ? (stocks.get(exBand) ?? 0) : 0
+  const exitBand = bands.find((b) => b.id === exBand)
+  const exitColor: EggColor | null =
+    exitBand?.eggColor === 'mixte' ? (exColor === 'blanc' ? 'blanc' : exColor === 'roux' ? 'roux' : null) : bandLotColor(exitBand)
+  const bandStock =
+    exitColor && exBand
+      ? stockOf(eggMovements, exBand, exitColor, bands)
+      : exBand
+        ? (stocks.get(exBand) ?? 0)
+        : 0
   const exceeds = parsedQty !== null && parsedQty > bandStock
 
   const saveExit = async (e: FormEvent) => {
@@ -95,6 +121,10 @@ export function StocksPage() {
     if (!store) return
     if (!exBand) {
       setExError('Choisissez une bande.')
+      return
+    }
+    if (!exitColor) {
+      setExError('Choisissez la couleur des œufs : cette bande est mixte (roux et blanc).')
       return
     }
     if (parsedQty === null || parsedQty <= 0) {
@@ -109,6 +139,7 @@ export function StocksPage() {
       id: crypto.randomUUID(),
       date: exDate,
       bandId: exBand,
+      eggColor: exitColor,
       kind: MOTIF_TO_KIND[exMotif],
       eggs: -parsedQty,
       note: exNote.trim() || MOTIF_LABEL[exMotif],
@@ -168,18 +199,34 @@ export function StocksPage() {
         </Reveal>
         {bands.map((b, i) => {
           const s = stocks.get(b.id) ?? 0
+          const cs = colorStocks.get(b.id)
           return (
             <Reveal key={b.id} delay={55 * (i + 1)}>
               <GlassCard className="p-4">
                 <p className="text-sm font-semibold truncate">{b.name}</p>
-                <p className="text-xl font-bold tabular-nums mt-1">
-                  {s > 0 ? formatPO(s, eggsPerTray) : '—'}
-                </p>
-                {s > 0 ? (
-                  <p className="text-xs text-secondary tabular-nums">
-                    {s.toLocaleString('fr-FR')} œufs
-                  </p>
-                ) : null}
+                {b.eggColor === 'mixte' && cs ? (
+                  <>
+                    <p className="text-base font-bold tabular-nums mt-1">
+                      {cs.roux > 0 ? formatPO(cs.roux, eggsPerTray) : '—'}
+                      <span className="ml-1 text-xs font-semibold text-secondary">roux</span>
+                    </p>
+                    <p className="text-base font-bold tabular-nums">
+                      {cs.blanc > 0 ? formatPO(cs.blanc, eggsPerTray) : '—'}
+                      <span className="ml-1 text-xs font-semibold text-secondary">blanc</span>
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-xl font-bold tabular-nums mt-1">
+                      {s > 0 ? formatPO(s, eggsPerTray) : '—'}
+                    </p>
+                    {s > 0 ? (
+                      <p className="text-xs text-secondary tabular-nums">
+                        {s.toLocaleString('fr-FR')} œufs
+                      </p>
+                    ) : null}
+                  </>
+                )}
               </GlassCard>
             </Reveal>
           )
@@ -224,6 +271,14 @@ export function StocksPage() {
             columns={[
               { key: 'date', header: 'Date', render: (m) => formatDateFR(m.date) },
               { key: 'bande', header: 'Bande', role: 'title', render: (m) => bandName(m.bandId) },
+              {
+                key: 'couleur',
+                header: 'Couleur',
+                render: (m) => {
+                  const c = lotColorOf(m, bands.find((b) => b.id === m.bandId))
+                  return c ? <span className="text-secondary text-sm">{EGG_COLOR_LABEL[c]}</span> : '—'
+                },
+              },
               {
                 key: 'motif',
                 header: 'Motif',
@@ -273,7 +328,11 @@ export function StocksPage() {
               id="ex-band"
               className="field-input"
               value={exBand}
-              onChange={(e) => setExBand(e.target.value)}
+              onChange={(e) => {
+                setExBand(e.target.value)
+                const nb = bands.find((b) => b.id === e.target.value)
+                setExColor(nb?.eggColor === 'mixte' ? 'roux' : '')
+              }}
             >
               {bands.map((b) => (
                 <option key={b.id} value={b.id}>
@@ -281,10 +340,32 @@ export function StocksPage() {
                 </option>
               ))}
             </select>
+            {exitBand?.eggColor === 'mixte' ? (
+              <div className="flex gap-2 mt-1" role="radiogroup" aria-label="Couleur des œufs">
+                {(['roux', 'blanc'] as EggColor[]).map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    role="radio"
+                    aria-checked={exColor === c}
+                    className="chip cursor-pointer"
+                    style={
+                      exColor === c
+                        ? { background: 'var(--accent)', color: 'var(--accent-text)', borderColor: 'transparent' }
+                        : undefined
+                    }
+                    onClick={() => setExColor(c)}
+                  >
+                    {EGG_COLOR_LABEL[c]}
+                  </button>
+                ))}
+              </div>
+            ) : null}
             {exBand ? (
               <p className="text-xs text-secondary tabular-nums">
                 Stock disponible : {bandStock > 0 ? formatPO(bandStock, eggsPerTray) : '—'} (
                 {bandStock.toLocaleString('fr-FR')} œufs)
+                {exitBand?.eggColor === 'mixte' && exitColor ? ` — ${EGG_COLOR_LABEL[exitColor]}` : ''}
               </p>
             ) : null}
           </div>

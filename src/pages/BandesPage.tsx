@@ -7,12 +7,12 @@ import { Field } from '../components/ui/Field'
 import { GlassCard } from '../components/ui/GlassCard'
 import { Modal } from '../components/ui/Modal'
 import { useToast } from '../components/ui/toast-context'
-import { stockByBand } from '../lib/calc'
+import { stockByBand, stockOf } from '../lib/calc'
 import { formatDateFR, todayISO } from '../lib/dates'
 import { formatPO } from '../lib/format'
 import { useData } from '../data/hooks'
-import { bandEggLabel, EGG_COLOR_LABEL } from '../lib/labels'
-import type { Band, BandCaliber, EggColor, HeadcountReason } from '../data/types'
+import { bandEggLabel, BAND_COLOR_LABEL } from '../lib/labels'
+import type { Band, BandCaliber, BandColor, EggColor, HeadcountReason } from '../data/types'
 
 const CALIBER_LABEL: Record<BandCaliber, string> = { petit: 'Petit', moyen: 'Moyen', gros: 'Gros' }
 const REASON_LABEL: Record<HeadcountReason, string> = {
@@ -25,8 +25,10 @@ const REASON_LABEL: Record<HeadcountReason, string> = {
 interface BandForm {
   name: string
   breed: string
-  eggColor: EggColor | ''
+  eggColor: BandColor | ''
   headcount: string
+  headcountRoux: string
+  headcountBlanc: string
   arrivedOn: string
   caliber: BandCaliber | ''
   note: string
@@ -37,6 +39,8 @@ const emptyForm: BandForm = {
   breed: '',
   eggColor: '',
   headcount: '',
+  headcountRoux: '',
+  headcountBlanc: '',
   arrivedOn: '',
   caliber: '',
   note: '',
@@ -48,10 +52,20 @@ function bandToForm(b: Band): BandForm {
     breed: b.breed,
     eggColor: b.eggColor,
     headcount: b.headcount === null ? '' : String(b.headcount),
+    headcountRoux: b.headcountRoux === null || b.headcountRoux === undefined ? '' : String(b.headcountRoux),
+    headcountBlanc: b.headcountBlanc === null || b.headcountBlanc === undefined ? '' : String(b.headcountBlanc),
     arrivedOn: b.arrivedOn ?? '',
     caliber: b.caliber ?? '',
     note: b.note ?? '',
   }
+}
+
+/** Entier facultatif saisi dans un champ texte ('' → null). */
+function parseOptInt(s: string): number | null | 'invalid' {
+  const t = s.trim()
+  if (t === '') return null
+  const n = Number(t)
+  return Number.isInteger(n) && n >= 0 ? n : 'invalid'
 }
 
 export function BandesPage() {
@@ -70,14 +84,32 @@ export function BandesPage() {
   const [hcReason, setHcReason] = useState<HeadcountReason>('ajustement')
   const [hcNote, setHcNote] = useState('')
   const [hcError, setHcError] = useState('')
+  const [hcRoux, setHcRoux] = useState('')
+  const [hcBlanc, setHcBlanc] = useState('')
 
   const [confirmClose, setConfirmClose] = useState<Band | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<Band | null>(null)
+  // Passage roux/blanc → mixte sur une bande avec saisies : attend la confirmation.
+  const [pendingMixte, setPendingMixte] = useState(false)
 
   const stocks = useMemo(
     () => stockByBand(eggMovements, bands.map((b) => b.id)),
     [eggMovements, bands],
   )
+
+  // Stock par couleur pour les bandes mixtes.
+  const colorStocks = useMemo(() => {
+    const map = new Map<string, Record<EggColor, number>>()
+    for (const b of bands) {
+      if (b.eggColor === 'mixte') {
+        map.set(b.id, {
+          roux: stockOf(eggMovements, b.id, 'roux', bands),
+          blanc: stockOf(eggMovements, b.id, 'blanc', bands),
+        })
+      }
+    }
+    return map
+  }, [eggMovements, bands])
 
   // Action rapide « Nouvelle bande » (?action=new)
   const actionParam = searchParams.get('action')
@@ -127,7 +159,14 @@ export function BandesPage() {
       if (exists) e.name = 'Une bande porte déjà ce nom.'
     }
     if (!form.eggColor) e.eggColor = 'Choisissez une couleur d’œuf.'
-    if (form.headcount.trim() !== '') {
+    if (form.eggColor === 'mixte') {
+      if (parseOptInt(form.headcountRoux) === 'invalid') {
+        e.headcountRoux = 'Entier positif ou vide.'
+      }
+      if (parseOptInt(form.headcountBlanc) === 'invalid') {
+        e.headcountBlanc = 'Entier positif ou vide.'
+      }
+    } else if (form.headcount.trim() !== '') {
       const n = Number(form.headcount)
       if (!Number.isInteger(n) || n < 0) e.headcount = 'Entier positif ou vide.'
     }
@@ -135,16 +174,49 @@ export function BandesPage() {
     return Object.keys(e).length === 0
   }
 
-  const save = async (ev: FormEvent) => {
+  const bandHasData = (b: Band) =>
+    productionEntries.some((e) => e.bandId === b.id) ||
+    eggMovements.some((m) => m.bandId === b.id) ||
+    headcountChanges.some((c) => c.bandId === b.id)
+
+  /**
+   * Changement de couleur sur une bande avec saisies : refusé, sauf le
+   * passage roux/blanc → mixte qui exige une confirmation explicite
+   * (les saisies existantes gardent leur couleur d'origine).
+   */
+  const colorChangeAllowed = (confirmed: boolean): boolean => {
+    if (!editing || form.eggColor === editing.eggColor || !bandHasData(editing)) return true
+    const toMixte = editing.eggColor !== 'mixte' && form.eggColor === 'mixte'
+    if (toMixte && confirmed) return true
+    if (toMixte) {
+      setPendingMixte(true)
+      return false
+    }
+    setErrors({ eggColor: 'Cette bande contient déjà des saisies : crée une nouvelle bande.' })
+    return false
+  }
+
+  const save = async (ev: FormEvent, confirmed = false) => {
     ev.preventDefault()
     if (!store || !validate()) return
-    const headcount =
-      form.headcount.trim() === '' ? null : Math.floor(Number(form.headcount))
+    if (!colorChangeAllowed(confirmed)) return
+    const isMixte = form.eggColor === 'mixte'
+    const hcRoux = isMixte ? parseOptInt(form.headcountRoux) : null
+    const hcBlanc = isMixte ? parseOptInt(form.headcountBlanc) : null
+    const headcount = isMixte
+      ? hcRoux === null && hcBlanc === null
+        ? null
+        : (hcRoux === 'invalid' ? 0 : (hcRoux ?? 0)) + (hcBlanc === 'invalid' ? 0 : (hcBlanc ?? 0))
+      : form.headcount.trim() === ''
+        ? null
+        : Math.floor(Number(form.headcount))
     const payload = {
       name: form.name.trim(),
       breed: form.breed.trim(),
-      eggColor: form.eggColor as EggColor,
+      eggColor: form.eggColor as BandColor,
       headcount,
+      headcountRoux: isMixte && hcRoux !== 'invalid' ? hcRoux : null,
+      headcountBlanc: isMixte && hcBlanc !== 'invalid' ? hcBlanc : null,
       arrivedOn: form.arrivedOn,
       status: editing?.status ?? ('active' as const),
       caliber: form.caliber || null,
@@ -157,13 +229,9 @@ export function BandesPage() {
       await store.create('bands', { id: crypto.randomUUID(), ...payload })
       push('Bande créée', 'success')
     }
+    setPendingMixte(false)
     setModalOpen(false)
   }
-
-  const bandHasData = (b: Band) =>
-    productionEntries.some((e) => e.bandId === b.id) ||
-    eggMovements.some((m) => m.bandId === b.id) ||
-    headcountChanges.some((c) => c.bandId === b.id)
 
   const closeBand = async () => {
     if (!store || !confirmClose) return
@@ -188,6 +256,8 @@ export function BandesPage() {
   const openHeadcount = (b: Band) => {
     setHeadcountFor(b)
     setHcValue(b.headcount === null ? '' : String(b.headcount))
+    setHcRoux(b.headcountRoux === null || b.headcountRoux === undefined ? '' : String(b.headcountRoux))
+    setHcBlanc(b.headcountBlanc === null || b.headcountBlanc === undefined ? '' : String(b.headcountBlanc))
     setHcDate(todayISO())
     setHcReason('ajustement')
     setHcNote('')
@@ -197,20 +267,38 @@ export function BandesPage() {
   const saveHeadcount = async (ev: FormEvent) => {
     ev.preventDefault()
     if (!store || !headcountFor) return
+    const isMixte = headcountFor.eggColor === 'mixte'
     const n = Number(hcValue)
     if (!Number.isInteger(n) || n < 0) {
       setHcError('Entrez un entier positif ou nul.')
       return
+    }
+    let splitRoux: number | null = null
+    let splitBlanc: number | null = null
+    if (isMixte) {
+      const r = parseOptInt(hcRoux)
+      const bl = parseOptInt(hcBlanc)
+      if (r === 'invalid' || bl === 'invalid') {
+        setHcError('Répartition invalide : entiers positifs ou vides.')
+        return
+      }
+      splitRoux = r
+      splitBlanc = bl
     }
     await store.create('headcountChanges', {
       id: crypto.randomUUID(),
       bandId: headcountFor.id,
       date: hcDate,
       headcount: n,
+      headcountRoux: splitRoux,
+      headcountBlanc: splitBlanc,
       reason: hcReason,
       note: hcNote.trim(),
     })
-    await store.update('bands', headcountFor.id, { headcount: n })
+    await store.update('bands', headcountFor.id, {
+      headcount: n,
+      ...(isMixte ? { headcountRoux: splitRoux, headcountBlanc: splitBlanc } : {}),
+    })
     push('Effectif mis à jour', 'success')
     setHeadcountFor(null)
   }
@@ -252,6 +340,7 @@ export function BandesPage() {
         <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
           {bands.map((b, i) => {
             const stock = stocks.get(b.id) ?? 0
+            const cstock = colorStocks.get(b.id)
             const history = historyFor(b.id)
             const hasData = bandHasData(b)
             return (
@@ -269,17 +358,47 @@ export function BandesPage() {
                   <div className="flex flex-wrap gap-1.5">
                     <Chip>{bandEggLabel(b)}</Chip>
                     {b.caliber ? <Chip>{CALIBER_LABEL[b.caliber]}</Chip> : null}
-                    <Chip>
-                      {b.headcount === null ? 'Effectif à renseigner' : `${b.headcount} pondeuses`}
-                    </Chip>
+                    {b.eggColor === 'mixte' ? (
+                      <>
+                        <Chip>
+                          {b.headcountRoux === null || b.headcountRoux === undefined
+                            ? 'Roux à renseigner'
+                            : `${b.headcountRoux} poules roux`}
+                        </Chip>
+                        <Chip>
+                          {b.headcountBlanc === null || b.headcountBlanc === undefined
+                            ? 'Blanc à renseigner'
+                            : `${b.headcountBlanc} poules blanc`}
+                        </Chip>
+                      </>
+                    ) : (
+                      <Chip>
+                        {b.headcount === null ? 'Effectif à renseigner' : `${b.headcount} pondeuses`}
+                      </Chip>
+                    )}
                   </div>
                   <dl className="text-sm grid grid-cols-2 gap-x-4 gap-y-1">
                     <dt className="text-secondary">Arrivée</dt>
                     <dd>{b.arrivedOn ? formatDateFR(b.arrivedOn) : '—'}</dd>
-                    <dt className="text-secondary">Stock œufs sains</dt>
-                    <dd className="font-semibold tabular-nums">
-                      {stock > 0 ? formatPO(stock, settings.eggsPerTray) : '—'}
-                    </dd>
+                    {b.eggColor === 'mixte' && cstock ? (
+                      <>
+                        <dt className="text-secondary">Stock œufs roux</dt>
+                        <dd className="font-semibold tabular-nums">
+                          {cstock.roux > 0 ? formatPO(cstock.roux, settings.eggsPerTray) : '—'}
+                        </dd>
+                        <dt className="text-secondary">Stock œufs blancs</dt>
+                        <dd className="font-semibold tabular-nums">
+                          {cstock.blanc > 0 ? formatPO(cstock.blanc, settings.eggsPerTray) : '—'}
+                        </dd>
+                      </>
+                    ) : (
+                      <>
+                        <dt className="text-secondary">Stock œufs sains</dt>
+                        <dd className="font-semibold tabular-nums">
+                          {stock > 0 ? formatPO(stock, settings.eggsPerTray) : '—'}
+                        </dd>
+                      </>
+                    )}
                   </dl>
                   {history.length > 0 ? (
                     <details className="text-xs text-secondary">
@@ -368,8 +487,8 @@ export function BandesPage() {
             <span className="text-sm font-semibold" id="eggcolor-label">
               Couleur d’œuf
             </span>
-            <div className="flex gap-2" role="radiogroup" aria-labelledby="eggcolor-label">
-              {(['roux', 'blanc'] as EggColor[]).map((c) => (
+            <div className="flex flex-wrap gap-2" role="radiogroup" aria-labelledby="eggcolor-label">
+              {(['roux', 'blanc', 'mixte'] as BandColor[]).map((c) => (
                 <button
                   key={c}
                   type="button"
@@ -383,7 +502,7 @@ export function BandesPage() {
                   }
                   onClick={() => setForm({ ...form, eggColor: c })}
                 >
-                  {EGG_COLOR_LABEL[c]}
+                  {BAND_COLOR_LABEL[c]}
                 </button>
               ))}
             </div>
@@ -393,18 +512,60 @@ export function BandesPage() {
               </p>
             ) : null}
           </div>
-          <Field
-            label="Nombre de poules (effectif)"
-            type="number"
-            inputMode="numeric"
-            min={0}
-            step={1}
-            value={form.headcount}
-            onChange={(e) => setForm({ ...form, headcount: e.target.value })}
-            error={errors.headcount}
-            placeholder="Facultatif"
-          />
-          <p className="text-xs text-secondary -mt-2">Pas le nombre d’œufs.</p>
+          {form.eggColor === 'mixte' ? (
+            <>
+              <div className="grid grid-cols-2 gap-3">
+                <Field
+                  label="Poules à œufs roux"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  step={1}
+                  value={form.headcountRoux}
+                  onChange={(e) => setForm({ ...form, headcountRoux: e.target.value })}
+                  error={errors.headcountRoux}
+                  placeholder="Facultatif"
+                />
+                <Field
+                  label="Poules à œufs blancs"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  step={1}
+                  value={form.headcountBlanc}
+                  onChange={(e) => setForm({ ...form, headcountBlanc: e.target.value })}
+                  error={errors.headcountBlanc}
+                  placeholder="Facultatif"
+                />
+              </div>
+              <p className="text-xs text-secondary -mt-2">
+                Pas le nombre d’œufs.
+                {(() => {
+                  const r = parseOptInt(form.headcountRoux)
+                  const bl = parseOptInt(form.headcountBlanc)
+                  if ((r === null || typeof r === 'number') && (bl === null || typeof bl === 'number') && (r !== null || bl !== null)) {
+                    return ` Effectif total : ${((r ?? 0) + (bl ?? 0)).toLocaleString('fr-FR')} poules.`
+                  }
+                  return ''
+                })()}
+              </p>
+            </>
+          ) : (
+            <>
+              <Field
+                label="Nombre de poules (effectif)"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                step={1}
+                value={form.headcount}
+                onChange={(e) => setForm({ ...form, headcount: e.target.value })}
+                error={errors.headcount}
+                placeholder="Facultatif"
+              />
+              <p className="text-xs text-secondary -mt-2">Pas le nombre d’œufs.</p>
+            </>
+          )}
           <Field
             label="Date d’arrivée (facultatif)"
             type="date"
@@ -471,6 +632,35 @@ export function BandesPage() {
             error={hcError}
             required
           />
+          {headcountFor?.eggColor === 'mixte' ? (
+            <>
+              <div className="grid grid-cols-2 gap-3">
+                <Field
+                  label="Poules à œufs roux"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  step={1}
+                  value={hcRoux}
+                  onChange={(e) => setHcRoux(e.target.value)}
+                  placeholder="Facultatif"
+                />
+                <Field
+                  label="Poules à œufs blancs"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  step={1}
+                  value={hcBlanc}
+                  onChange={(e) => setHcBlanc(e.target.value)}
+                  placeholder="Facultatif"
+                />
+              </div>
+              <p className="text-xs text-secondary -mt-2">
+                Répartition facultative ; le total reste l’effectif ci-dessus.
+              </p>
+            </>
+          ) : null}
           <p className="text-xs text-secondary -mt-2">Pas le nombre d’œufs.</p>
           <Field
             label="Date"
@@ -531,6 +721,42 @@ export function BandesPage() {
         <p className="text-sm text-secondary">
           « {confirmClose?.name} » passera au statut Terminée. Elle ne pourra plus recevoir de
           nouvelles saisies de production.
+        </p>
+      </Modal>
+
+      {/* Confirmation passage en mixte */}
+      <Modal
+        open={pendingMixte}
+        onClose={() => setPendingMixte(false)}
+        title="Passer la bande en mixte ?"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setPendingMixte(false)
+                setForm({ ...form, eggColor: editing?.eggColor ?? '' })
+              }}
+            >
+              Annuler
+            </Button>
+            <Button
+              type="button"
+              onClick={() => {
+                setPendingMixte(false)
+                void save({ preventDefault: () => {} } as FormEvent, true)
+              }}
+            >
+              Confirmer
+            </Button>
+          </div>
+        }
+      >
+        <p className="text-sm text-secondary">
+          Les saisies existantes de « {editing?.name} » garderont leur couleur d’origine
+          ({editing ? BAND_COLOR_LABEL[editing.eggColor] : ''}). Seules les nouvelles saisies
+          demanderont une couleur.
         </p>
       </Modal>
 

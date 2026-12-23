@@ -68,10 +68,6 @@ const ko = (label: string, err: unknown) => {
 async function check(label: string, fn: () => Promise<void>) {
   try { await fn(); ok(label) } catch (e) { ko(label, e) }
 }
-async function must<T>(p: Promise<T>): Promise<T> {
-  const r = await p
-  return r
-}
 function findById<T extends { id: string }>(items: T[], id: string): T | undefined {
   return items.find((i) => i.id === id)
 }
@@ -155,7 +151,7 @@ await check('catégorie complète', async () => {
 
 // ======================================================================
 console.log('\n■ DÉPENSES')
-let expMin = '', expFull = ''
+let expMin = ''
 await check('dépense minimale (RPC)', async () => {
   if (!catMin) throw new Error('catégorie absente')
   const e = await store.recordExpense({ date: today, categoryId: catMin, amountFcfa: 500, note: '', bandId: null, recurrence: 'aucune' })
@@ -166,7 +162,7 @@ await check('dépense minimale (RPC)', async () => {
 await check('dépense complète récurrente (RPC)', async () => {
   if (!catFull || !bandFull) throw new Error('prérequis absents')
   const e = await store.recordExpense({ date: today, categoryId: catFull, amountFcfa: 12000, note: 'test', bandId: bandFull, recurrence: 'mois' })
-  expFull = e.id; track('expenses', e.id)
+  track('expenses', e.id)
   const got = findById(await store.list('expenses'), e.id)
   if (!got || !got.nextDueOn) throw new Error('nextDueOn non calculé')
 })
@@ -179,17 +175,16 @@ await check('modification dépense', async () => {
 
 // ======================================================================
 console.log('\n■ CAISSE')
-let cmMin = '', cmFull = '', ccId = ''
 await check('mouvement caisse minimal', async () => {
   const m = { id: crypto.randomUUID(), date: today, kind: 'autre_entree' as const, amountFcfa: 1000, note: '' }
   await store.create('cashMovements', m)
-  cmMin = m.id; track('cashMovements', m.id)
+  track('cashMovements', m.id)
   if (!findById(await store.list('cashMovements'), m.id)) throw new Error('absent')
 })
 await check('mouvement caisse complet + update', async () => {
   const m = { id: crypto.randomUUID(), date: today, kind: 'retrait' as const, amountFcfa: 2500, note: 'test' }
   await store.create('cashMovements', m)
-  cmFull = m.id; track('cashMovements', m.id)
+  track('cashMovements', m.id)
   await store.update('cashMovements', m.id, { amountFcfa: 2600, kind: 'autre_sortie' })
   const got = findById(await store.list('cashMovements'), m.id)
   if (!got || got.kind !== 'autre_sortie') throw new Error('update KO')
@@ -197,17 +192,16 @@ await check('mouvement caisse complet + update', async () => {
 await check('comptage caisse', async () => {
   const c = { id: crypto.randomUUID(), date: today, countedFcfa: 50000, note: 'test' }
   await store.create('cashCounts', c)
-  ccId = c.id; track('cashCounts', c.id)
+  track('cashCounts', c.id)
   if (!findById(await store.list('cashCounts'), c.id)) throw new Error('absent')
 })
 
 // ======================================================================
 console.log('\n■ PRODUCTION + MOUVEMENTS D’ŒUFS')
-let prodId = ''
 await check('saisie production (RPC)', async () => {
   if (!bandFull) throw new Error('bande absente')
   const e = await store.recordProduction({ bandId: bandFull, date: today, trays: 2, looseEggs: 5, brokenEggs: 1 })
-  prodId = e.id; track('productionEntries', e.id)
+  track('productionEntries', e.id)
   const mvs = (await store.list('eggMovements')).filter((m) => m.sourceId === e.id)
   if (mvs.length < 2) throw new Error(`mouvements auto manquants (${mvs.length})`)
   for (const m of mvs) track('eggMovements', m.id)
@@ -242,7 +236,6 @@ await check('article provende complet', async () => {
   itemProd = i.id; track('supplyItems', i.id)
   await store.update('supplyItems', i.id, { alertThreshold: 10, active: false })
 })
-let entryMvCount = 0
 await check('entrée stock (RPC, avec dépense)', async () => {
   if (!itemMin || !catMin) throw new Error('prérequis absents')
   await store.recordSupplyEntry({
@@ -250,7 +243,6 @@ await check('entrée stock (RPC, avec dépense)', async () => {
     expense: { categoryId: catMin, amountFcfa: 5000, note: 'Achat test' },
   })
   const mvs = (await store.list('supplyMovements')).filter((m) => m.itemId === itemMin && m.kind === 'entree')
-  entryMvCount = mvs.length
   for (const m of mvs) track('supplyMovements', m.id)
   const exps = (await store.list('expenses')).filter((e) => e.note === 'Achat test')
   for (const e of exps) track('expenses', e.id)
@@ -274,7 +266,7 @@ await check('fabrication provende (RPC)', async () => {
 
 // ======================================================================
 console.log('\n■ VENTES + PAIEMENTS')
-let saleMin = '', saleFull = '', sale2 = ''
+let saleMin = '', saleFull = ''
 await check('vente minimale (client de passage, sans paiement)', async () => {
   if (!bandFull) throw new Error('bande absente')
   const s = await store.createSale({
@@ -328,12 +320,11 @@ await check('suppression vente', async () => {
 
 // ======================================================================
 console.log('\n■ PRIX')
-let priceId = ''
 await check('prix complet + update', async () => {
   if (!bandFull) throw new Error('bande absente')
   const p = { id: crypto.randomUUID(), bandId: bandFull, channel: 'ferme' as const, priceFcfa: 300, effectiveFrom: today, note: 'test' }
   await store.create('priceChanges', p)
-  priceId = p.id; track('priceChanges', p.id)
+  track('priceChanges', p.id)
   await store.update('priceChanges', p.id, { priceFcfa: 350, channel: 'boutique' })
   const got = findById(await store.list('priceChanges'), p.id)
   if (!got || got.priceFcfa !== 350) throw new Error('update KO')
@@ -341,44 +332,41 @@ await check('prix complet + update', async () => {
 
 // ======================================================================
 console.log('\n■ RAPPELS')
-let remMin = '', remFull = ''
 await check('rappel minimal', async () => {
   const r = { id: crypto.randomUUID(), title: `Test rappel ${stamp}`, dueOn: today, done: false, note: '', recurrence: 'aucune' as const }
   await store.create('reminders', r)
-  remMin = r.id; track('reminders', r.id)
+  track('reminders', r.id)
   if (!findById(await store.list('reminders'), r.id)) throw new Error('absent')
 })
 await check('rappel complet + update', async () => {
   const r = { id: crypto.randomUUID(), title: `Test rappel2 ${stamp}`, dueOn: today, done: true, note: 'note', recurrence: 'semaine' as const }
   await store.create('reminders', r)
-  remFull = r.id; track('reminders', r.id)
+  track('reminders', r.id)
   await store.update('reminders', r.id, { done: false, recurrence: 'mois' })
 })
 
 // ======================================================================
 console.log('\n■ ÉVÉNEMENTS')
-let evMin = '', evFull = ''
 await check('événement minimal', async () => {
   const e = { id: crypto.randomUUID(), date: today, bandId: null, title: `Test evt ${stamp}`, note: '' }
   await store.create('farmEvents', e)
-  evMin = e.id; track('farmEvents', e.id)
+  track('farmEvents', e.id)
   if (!findById(await store.list('farmEvents'), e.id)) throw new Error('absent')
 })
 await check('événement complet + update', async () => {
   if (!bandFull) throw new Error('bande absente')
   const e = { id: crypto.randomUUID(), date: today, bandId: bandFull, title: `Test evt2 ${stamp}`, note: 'note' }
   await store.create('farmEvents', e)
-  evFull = e.id; track('farmEvents', e.id)
+  track('farmEvents', e.id)
   await store.update('farmEvents', e.id, { title: `Test evt2b ${stamp}`, bandId: null })
 })
 
 // ======================================================================
 console.log('\n■ INCUBATION')
-let incId = ''
 await check('incubation start + finish (RPC)', async () => {
   if (!bandFull) throw new Error('bande absente')
   const inc = await store.startIncubation({ bandId: bandFull, eggsSet: 3, startedOn: today, incubationDays: 21, note: 'test' })
-  incId = inc.id; track('incubations', inc.id)
+  track('incubations', inc.id)
   await store.finishIncubation(inc.id, { fertileCount: 2, hatchedCount: 2, hatchOn: today, band: { name: `Test poussins ${stamp}` }, note: 'test' })
   const got = findById(await store.list('incubations'), inc.id)
   if (!got || got.status !== 'terminee') throw new Error('statut non terminé')

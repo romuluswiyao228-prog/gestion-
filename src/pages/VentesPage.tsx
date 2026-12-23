@@ -22,6 +22,7 @@ import {
   distributeAmount,
   dueDate,
   lineAmount,
+  lotColorOf,
   priceInForce,
   saleAmounts,
   saleStatus,
@@ -33,19 +34,18 @@ import {
   bandOptionLabel,
   CHANNEL_LABEL,
   CLIENT_TYPE_LABEL,
+  EGG_COLOR_LABEL,
   SALE_STATUS_LABEL,
   SETTLEMENT_LABEL,
 } from '../lib/labels'
 import type {
-  BandCaliber,
   Channel,
   Client,
+  EggColor,
   PriceChange,
   Sale,
   SaleStatus,
 } from '../data/types'
-
-const CALIBER_LABEL: Record<BandCaliber, string> = { petit: 'Petit', moyen: 'Moyen', gros: 'Gros' }
 
 type Tab = 'ventes' | 'prix' | 'journee'
 
@@ -88,8 +88,9 @@ export function VentesPage() {
     open: boolean
     bandId: string | null
     channel: Channel | null
+    eggColor: EggColor | null
     editing: PriceChange | null
-  }>({ open: false, bandId: null, channel: null, editing: null })
+  }>({ open: false, bandId: null, channel: null, eggColor: null, editing: null })
   const [paymentClient, setPaymentClient] = useState<Client | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<Sale | null>(null)
   const [confirmDeletePrice, setConfirmDeletePrice] = useState<PriceChange | null>(null)
@@ -117,7 +118,12 @@ export function VentesPage() {
   const saleBandsSummary = (s: Sale) =>
     saleLines
       .filter((l) => l.saleId === s.id)
-      .map((l) => `${bandName(l.bandId)} ${formatPO(l.trays * ept + l.looseEggs, ept)}`)
+      .map((l) => {
+        const band = bands.find((b) => b.id === l.bandId)
+        const c = lotColorOf(l, band)
+        const suffix = band?.eggColor === 'mixte' && c ? ` (${c === 'roux' ? 'roux' : 'blanc'})` : ''
+        return `${bandName(l.bandId)}${suffix} ${formatPO(l.trays * ept + l.looseEggs, ept)}`
+      })
       .join(' · ')
 
   // ---------- Cartes du jour ----------
@@ -216,13 +222,18 @@ export function VentesPage() {
     )
   }, [priceChanges])
 
-  // Variation vs changement précédent (même bande/canal, date d'effet antérieure)
+  // Variation vs changement précédent (même bande/couleur/canal, effet antérieur)
+  const priceColorOf = (pc: PriceChange): EggColor | null =>
+    pc.eggColor === 'roux' || pc.eggColor === 'blanc'
+      ? pc.eggColor
+      : lotColorOf({ eggColor: null }, bands.find((b) => b.id === pc.bandId))
   const priceVariation = (pc: PriceChange): number | null => {
     const prev = priceChanges
       .filter(
         (c) =>
           c.bandId === pc.bandId &&
           c.channel === pc.channel &&
+          priceColorOf(c) === priceColorOf(pc) &&
           c.effectiveFrom < pc.effectiveFrom,
       )
       .sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? 1 : -1))[0]
@@ -322,7 +333,7 @@ export function VentesPage() {
         ) : tab === 'prix' ? (
           <Button
             onClick={() =>
-              setPriceModal({ open: true, bandId: activeBands[0]?.id ?? null, channel: null, editing: null })
+              setPriceModal({ open: true, bandId: activeBands[0]?.id ?? null, channel: null, eggColor: null, editing: null })
             }
             disabled={activeBands.length === 0}
           >
@@ -606,13 +617,32 @@ export function VentesPage() {
               ) : (
                 <div className="flex flex-col">
                   {activeBands.map((b) => {
-                    const pf = priceInForce(priceChanges, b.id, 'ferme', today)
-                    const pb = priceInForce(priceChanges, b.id, 'boutique', today)
                     const costEst = expenses.length > 0
                       ? bandCostEstimate(b.id, expenses, productionEntries, bands, ept)
                       : null
-                    const margin = (price: number | null) =>
-                      price !== null && costEst !== null ? price - costEst : null
+                    const isMixte = b.eggColor === 'mixte'
+                    const colors: (EggColor | null)[] = isMixte ? ['roux', 'blanc'] : [null]
+                    const priceLine = (color: EggColor | null) => {
+                      const pf = priceInForce(priceChanges, b.id, 'ferme', today, color)
+                      const pb = priceInForce(priceChanges, b.id, 'boutique', today, color)
+                      const margin = (price: number | null) =>
+                        price !== null && costEst !== null ? price - costEst : null
+                      return (
+                        <p className="text-xs text-secondary">
+                          {color ? `${EGG_COLOR_LABEL[color]} · ` : ''}
+                          Ferme : {pf ? `${fcfa(pf.priceFcfa)} (depuis le ${formatDateFR(pf.effectiveFrom)})` : '—'}
+                          {' · '}
+                          Boutique : {pb ? `${fcfa(pb.priceFcfa)} (depuis le ${formatDateFR(pb.effectiveFrom)})` : '—'}
+                          {costEst !== null || pf || pb ? (
+                            <span className="block mt-0.5" style={{ color: 'var(--secondary)' }}>
+                              Coût estimé : {costEst !== null ? `${fcfa(Math.round(costEst))} / plateau` : '—'}
+                              {' · '}Marge ferme : {margin(pf?.priceFcfa ?? null) !== null ? fcfa(Math.round(margin(pf!.priceFcfa)!)) : '—'}
+                              {' · '}Marge boutique : {margin(pb?.priceFcfa ?? null) !== null ? fcfa(Math.round(margin(pb!.priceFcfa)!)) : '—'}
+                            </span>
+                          ) : null}
+                        </p>
+                      )
+                    }
                     return (
                       <div
                         key={b.id}
@@ -621,27 +651,40 @@ export function VentesPage() {
                       >
                         <div className="flex-1 min-w-0">
                           <p className="font-semibold text-sm">{b.name}</p>
-                          <p className="text-xs text-secondary">
-                            {b.caliber ? `Calibre ${CALIBER_LABEL[b.caliber].toLowerCase()} · ` : ''}
-                            Ferme : {pf ? `${fcfa(pf.priceFcfa)} (depuis le ${formatDateFR(pf.effectiveFrom)})` : '—'}
-                            {' · '}
-                            Boutique : {pb ? `${fcfa(pb.priceFcfa)} (depuis le ${formatDateFR(pb.effectiveFrom)})` : '—'}
-                          </p>
-                          {costEst !== null || pf || pb ? (
-                            <p className="text-xs mt-0.5" style={{ color: 'var(--secondary)' }}>
-                              Coût estimé : {costEst !== null ? `${fcfa(Math.round(costEst))} / plateau` : '—'}
-                              {' · '}Marge ferme : {margin(pf?.priceFcfa ?? null) !== null ? fcfa(Math.round(margin(pf!.priceFcfa)!)) : '—'}
-                              {' · '}Marge boutique : {margin(pb?.priceFcfa ?? null) !== null ? fcfa(Math.round(margin(pb!.priceFcfa)!)) : '—'}
-                            </p>
-                          ) : null}
+                          {isMixte ? (
+                            <div className="mt-1 flex flex-col gap-2">
+                              {colors.map((c) => (
+                                <div key={c ?? 'all'}>{priceLine(c)}</div>
+                              ))}
+                            </div>
+                          ) : (
+                            priceLine(null)
+                          )}
                         </div>
-                        <Button
-                          variant="outline"
-                          className="!py-1.5 !px-3 text-xs"
-                          onClick={() => setPriceModal({ open: true, bandId: b.id, channel: null, editing: null })}
-                        >
-                          Changer le prix
-                        </Button>
+                        {isMixte ? (
+                          colors.map((c) => (
+                            <Button
+                              key={c ?? 'x'}
+                              variant="outline"
+                              className="!py-1.5 !px-3 text-xs"
+                              onClick={() =>
+                                setPriceModal({ open: true, bandId: b.id, channel: null, eggColor: c, editing: null })
+                              }
+                            >
+                              {c ? `Prix ${c === 'roux' ? 'roux' : 'blanc'}` : 'Changer le prix'}
+                            </Button>
+                          ))
+                        ) : (
+                          <Button
+                            variant="outline"
+                            className="!py-1.5 !px-3 text-xs"
+                            onClick={() =>
+                              setPriceModal({ open: true, bandId: b.id, channel: null, eggColor: null, editing: null })
+                            }
+                          >
+                            Changer le prix
+                          </Button>
+                        )}
                       </div>
                     )
                   })}
@@ -686,6 +729,7 @@ export function VentesPage() {
                         <div className="flex-1 min-w-0">
                           <p className="font-semibold text-sm">
                             {bandName(pc.bandId)} · {CHANNEL_LABEL[pc.channel]}
+                            {pc.eggColor ? ` · ${EGG_COLOR_LABEL[pc.eggColor]}` : ''}
                           </p>
                           <p className="text-xs text-secondary">
                             {fcfa(pc.priceFcfa)} · effet le {formatDateFR(pc.effectiveFrom)}
@@ -701,7 +745,7 @@ export function VentesPage() {
                         <Button
                           variant="outline"
                           className="!py-1 !px-2.5 text-xs"
-                          onClick={() => setPriceModal({ open: true, bandId: null, channel: null, editing: pc })}
+                          onClick={() => setPriceModal({ open: true, bandId: null, channel: null, eggColor: null, editing: pc })}
                         >
                           Modifier
                         </Button>
@@ -836,16 +880,17 @@ export function VentesPage() {
         open={saleModal.open}
         onClose={() => setSaleModal({ open: false, sale: null })}
         sale={saleModal.sale}
-        onDefinePrice={(bandId, ch) => {
+        onDefinePrice={(bandId, ch, eggColor) => {
           setSaleModal({ open: false, sale: null })
-          setPriceModal({ open: true, bandId, channel: ch, editing: null })
+          setPriceModal({ open: true, bandId, channel: ch, eggColor: eggColor ?? null, editing: null })
         }}
       />
       <PriceChangeModal
         open={priceModal.open}
-        onClose={() => setPriceModal({ open: false, bandId: null, channel: null, editing: null })}
+        onClose={() => setPriceModal({ open: false, bandId: null, channel: null, eggColor: null, editing: null })}
         bandId={priceModal.bandId}
         channel={priceModal.channel}
+        eggColor={priceModal.eggColor}
         editing={priceModal.editing}
       />
       {paymentClient ? (
