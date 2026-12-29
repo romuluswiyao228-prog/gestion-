@@ -500,6 +500,36 @@ export function dailyProductionTotal(
   return map
 }
 
+/**
+ * Production journalière (œufs sains) par bande ET par couleur de lot :
+ * sert aux courbes « une bande mixte = deux courbes (roux et blanc) ».
+ * Map<bandeId, Map<couleur, Map<date, œufs>>>
+ */
+export function dailyProductionByBandColor(
+  entries: ProductionEntry[],
+  bands: Band[],
+  eggsPerTray: number,
+): Map<string, Map<EggColor, Map<string, number>>> {
+  const map = new Map<string, Map<EggColor, Map<string, number>>>()
+  for (const e of entries) {
+    const band = bandById(bands, e.bandId)
+    const c = lotColorOf(e, band)
+    if (!c) continue
+    let byColor = map.get(e.bandId)
+    if (!byColor) {
+      byColor = new Map()
+      map.set(e.bandId, byColor)
+    }
+    let byDate = byColor.get(c)
+    if (!byDate) {
+      byDate = new Map()
+      byColor.set(c, byDate)
+    }
+    byDate.set(e.date, (byDate.get(e.date) ?? 0) + healthyEggs(e, eggsPerTray))
+  }
+  return map
+}
+
 /** Montant total des ventes sur une plage (via les lignes de vente). */
 export function salesTotalInRange(
   sales: Sale[],

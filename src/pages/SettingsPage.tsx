@@ -8,6 +8,7 @@ import { Segmented } from '../components/ui/Segmented'
 import { useToast } from '../components/ui/toast-context'
 import { useData } from '../data/hooks'
 import { useTheme } from '../theme-context'
+import { ACCENT_THEMES, useAccent } from '../accent-context'
 import { formatDateFR, todayISO } from '../lib/dates'
 import { dataMode } from '../lib/supabase'
 import { useInstallPrompt, isChromium, isDesktop, isIOSInstall, isWindows } from '../lib/pwaInstall'
@@ -108,6 +109,7 @@ export function SettingsPage() {
       : 'Jamais'
 
   const { theme, toggle } = useTheme()
+  const { accent, setAccent } = useAccent()
 
   const save = async () => {
     const n = Number(eggsPerTray)
@@ -195,7 +197,7 @@ export function SettingsPage() {
           <p className="text-sm">
             <span
               className="inline-block w-2 h-2 rounded-full mr-2 align-middle"
-              style={{ background: dataMode() === 'supabase' ? '#7ac74f' : 'var(--text-secondary)' }}
+              style={{ background: dataMode() === 'supabase' ? 'var(--ok)' : 'var(--text-secondary)' }}
               aria-hidden="true"
             />
             {dataMode() === 'supabase' ? 'Connecté à Supabase' : 'Mode local'}
@@ -227,6 +229,17 @@ export function SettingsPage() {
               value={eggsPerTray}
               onChange={(e) => setEggsPerTray(e.target.value)}
             />
+            <div>
+              <Button onClick={() => void save()}>Enregistrer</Button>
+            </div>
+          </div>
+        </GlassCard>
+      </Reveal>
+
+      <Reveal delay={0}>
+        <GlassCard className="p-6">
+          <h2 className="font-bold text-lg mb-4">Apparence</h2>
+          <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">
               <span className="text-sm font-semibold">Thème</span>
               <Segmented
@@ -241,8 +254,32 @@ export function SettingsPage() {
                 ]}
               />
             </div>
-            <div>
-              <Button onClick={() => void save()}>Enregistrer</Button>
+            <div className="flex flex-col gap-1.5">
+              <span className="text-sm font-semibold">Couleur d’accent</span>
+              <Segmented
+                ariaLabel="Couleur d’accent"
+                value={accent}
+                onChange={setAccent}
+                options={ACCENT_THEMES.map((a) => ({
+                  value: a.value,
+                  label: (
+                    <span className="inline-flex items-center gap-1.5">
+                      <span
+                        aria-hidden="true"
+                        className="inline-block w-2.5 h-2.5 rounded-full"
+                        style={{
+                          background: a.color,
+                          border: a.value === 'blanc' ? '1px solid var(--glass-border)' : 'none',
+                        }}
+                      />
+                      {a.label}
+                    </span>
+                  ),
+                }))}
+              />
+              <p className="text-xs text-secondary">
+                Seule la couleur d’accent change ; les couleurs d’alerte restent identiques.
+              </p>
             </div>
           </div>
         </GlassCard>
@@ -377,7 +414,7 @@ export function SettingsPage() {
                 <span className="font-semibold inline-flex items-center gap-1.5">
                   <span
                     className="inline-block w-2 h-2 rounded-full"
-                    style={{ background: sync.online ? '#7ac74f' : 'var(--danger, #e05c5c)' }}
+                    style={{ background: sync.online ? 'var(--ok)' : 'var(--danger)' }}
                     aria-hidden="true"
                   />
                   {sync.online ? 'En ligne' : 'Hors ligne'}
@@ -411,13 +448,13 @@ export function SettingsPage() {
               </div>
               <div className="flex items-center justify-between gap-3">
                 <span className="text-secondary">Erreurs</span>
-                <span className="font-semibold" style={sync.errorCount > 0 ? { color: 'var(--danger, #e05c5c)' } : undefined}>
+                <span className="font-semibold" style={sync.errorCount > 0 ? { color: 'var(--danger)' } : undefined}>
                   {sync.errorCount}
                 </span>
               </div>
             </div>
             {sync.lastError ? (
-              <p className="text-xs mt-3" style={{ color: 'var(--danger, #e05c5c)' }} role="alert">
+              <p className="text-xs mt-3" style={{ color: 'var(--danger)' }} role="alert">
                 {sync.lastError}
               </p>
             ) : null}
@@ -453,7 +490,7 @@ export function SettingsPage() {
               <p className="font-medium inline-flex items-center gap-2 mb-2" style={{ color: 'var(--accent)' }}>
                 <span
                   className="inline-block w-2 h-2 rounded-full"
-                  style={{ background: '#7ac74f' }}
+                  style={{ background: 'var(--ok)' }}
                   aria-hidden="true"
                 />
                 Logiciel déjà installé

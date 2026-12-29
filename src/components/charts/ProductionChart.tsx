@@ -257,7 +257,8 @@ export function ProductionChart({
         {series.map((s) => {
           const off = hidden.has(s.key)
           const bIdx = s.isGeneral ? -1 : bandIndex(s.key)
-          const color = s.isGeneral ? 'var(--chart-general)' : `var(--series-${(bIdx % 4) + 1})`
+          const color = s.colorVar || 'var(--chart-general)'
+          const shape = s.isGeneral ? 'circle' : MARKERS[bIdx % MARKERS.length]
           return (
             <button
               key={s.key}
@@ -278,17 +279,15 @@ export function ProductionChart({
               }
               aria-pressed={!off}
             >
-              <span
-                aria-hidden="true"
-                style={{
-                  display: 'inline-block',
-                  width: 10,
-                  height: 10,
-                  borderRadius: s.isGeneral ? '50%' : '2px',
-                  background: off ? 'transparent' : color,
-                  border: off ? '1.5px solid var(--text-secondary)' : 'none',
-                }}
-              />
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" className="shrink-0">
+                <g
+                  fill={off ? 'transparent' : color}
+                  stroke={off ? 'var(--text-secondary)' : color}
+                  strokeWidth={1.4}
+                >
+                  {markerPath(shape, 6, 6, 3.4)}
+                </g>
+              </svg>
               {s.label}
               {s.sublabel ? <span className="text-secondary">· {s.sublabel}</span> : null}
             </button>
@@ -410,7 +409,7 @@ export function ProductionChart({
                 {visible.map((s, si) => {
                   const pts = anim.pts[si] ?? []
                   if (pts.length === 0) return null
-                  const color = s.isGeneral ? 'var(--chart-general)' : `var(--series-${(bandIndex(s.key) % 4) + 1})`
+                  const color = s.colorVar || 'var(--chart-general)'
                   const dash = s.isGeneral ? '' : DASHES[bandIndex(s.key) % DASHES.length]
                   return (
                     <g key={s.key}>
@@ -436,7 +435,7 @@ export function ProductionChart({
                 {visible.map((s, si) => {
                   const pts = anim.pts[si] ?? []
                   if (pts.length === 0) return null
-                  const color = s.isGeneral ? 'var(--chart-general)' : `var(--series-${(bandIndex(s.key) % 4) + 1})`
+                  const color = s.colorVar || 'var(--chart-general)'
                   const shape = s.isGeneral ? 'circle' : MARKERS[bandIndex(s.key) % MARKERS.length]
                   const dash = s.isGeneral ? '' : DASHES[bandIndex(s.key) % DASHES.length]
                   return (
@@ -477,7 +476,7 @@ export function ProductionChart({
                   {visible.map((s, si) => {
                     const v = anim.pts[si]?.[hover]
                     if (v === undefined) return null
-                    const color = s.isGeneral ? 'var(--chart-general)' : `var(--series-${(bandIndex(s.key) % 4) + 1})`
+                    const color = s.colorVar || 'var(--chart-general)'
                     return <circle key={s.key} cx={hoverX} cy={y(v)} r={4} fill={color} stroke="var(--bg)" strokeWidth={1.5} />
                   })}
                 </g>

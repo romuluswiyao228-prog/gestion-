@@ -20,6 +20,7 @@ import {
   cashGap,
   dailyExpenses,
   dailyProductionByBand,
+  dailyProductionByBandColor,
   dailyProductionByColor,
   dailyProductionTotal,
   dailySales,
@@ -42,7 +43,16 @@ import {
 } from '../lib/calc'
 import { addDays, formatDateFR, isISODate, MONTHS_FR, todayISO, weekdayFR } from '../lib/dates'
 import { fcfa, formatPO } from '../lib/format'
-import { bandEggLabel, eggColorLabel, SUPPLY_MOVEMENT_LABEL } from '../lib/labels'
+import { bandCurves, COLOR_CURVE_VAR } from '../lib/chartColors'
+import { eggColorLabel, SUPPLY_MOVEMENT_LABEL } from '../lib/labels'
+import { EggDots, EggTag } from '../components/EggTag'
+import {
+  IconCash,
+  IconExpenses,
+  IconProduction,
+  IconSales,
+  IconStock,
+} from '../components/layout/icons'
 import type { CashMovementKind, EggColor, MovementKind } from '../data/types'
 
 const DELAY = 55
@@ -265,6 +275,7 @@ export function DashboardPage() {
       id: string
       text: string
       info?: boolean
+      tone?: 'warn' | 'danger' | 'info' | 'ok'
       action?: { label: string; to: string }
     }
     const out: AlertItem[] = []
@@ -272,6 +283,7 @@ export function DashboardPage() {
       const b = bandById(bands, drop.bandId)
       out.push({
         id: `drop-${drop.bandId}`,
+        tone: 'warn',
         text: `Baisse de production de ${drop.dropPct.toFixed(0)} % pour ${b?.name ?? 'une bande'} (${formatDateFR(drop.toDate)} vs ${formatDateFR(drop.fromDate)}).`,
       })
     }
@@ -286,6 +298,7 @@ export function DashboardPage() {
       if (parts.length > 0) {
         out.push({
           id: 'stock-old',
+          tone: 'warn',
           text: `Stock de plus de 7 jours : ${parts.join(', ')}.`,
         })
       }
@@ -296,6 +309,7 @@ export function DashboardPage() {
       out.push({
         id: 'hc-group',
         info: true,
+        tone: 'info',
         text: `Effectif non renseigné pour ${noHeadcount.length} bande${noHeadcount.length > 1 ? 's' : ''} : ${noHeadcount.map((b) => b.name).join(', ')} — le taux de ponte ne peut pas être calculé.`,
         action: { label: 'Renseigner', to: '/bandes' },
       })
@@ -309,6 +323,7 @@ export function DashboardPage() {
         const earliest = overdue.map((u) => u.due).sort()[0]
         out.push({
           id: `impaye-${c.id}`,
+          tone: 'danger',
           text: `${c.name} a un impayé en retard (échéance ${formatDateFR(earliest)}).`,
         })
       }
@@ -322,6 +337,7 @@ export function DashboardPage() {
       out.push({
         id: `due-${e.id}`,
         info: !overdue || undefined,
+        tone: overdue ? 'danger' : 'info',
         text: overdue
           ? `Échéance dépassée : ${cat} (${fcfa(e.amountFcfa)}) depuis le ${formatDateFR(e.nextDueOn)}.`
           : `Échéance proche : ${cat} (${fcfa(e.amountFcfa)}) le ${formatDateFR(e.nextDueOn)}.`,
@@ -338,6 +354,7 @@ export function DashboardPage() {
       if (gap !== 0) {
         out.push({
           id: `gap-${lastCount.id}`,
+          tone: 'danger',
           text: `Écart de caisse au comptage du ${formatDateFR(lastCount.date)} : ${
             gap > 0 ? `excédent de ${fcfa(gap)}` : `manque de ${fcfa(Math.abs(gap))}`
           }.`,
@@ -351,6 +368,7 @@ export function DashboardPage() {
       if (item.alertThreshold !== null && stock <= item.alertThreshold) {
         out.push({
           id: `supply-low-${item.id}`,
+          tone: 'warn',
           text: `Stock bas : ${item.name} (${stock} ${item.unit}, seuil ${item.alertThreshold}).`,
         })
       }
@@ -361,6 +379,7 @@ export function DashboardPage() {
           out.push({
             id: `supply-exp-${item.id}`,
             info: !overdue || undefined,
+            tone: overdue ? 'warn' : 'info',
             text: overdue
               ? `Péremption dépassée : ${item.name} (${formatDateFR(item.expiryDate)}).`
               : `Péremption proche : ${item.name} le ${formatDateFR(item.expiryDate)}.`,
@@ -375,6 +394,7 @@ export function DashboardPage() {
         out.push({
           id: `hatch-${inc.id}`,
           info: true,
+          tone: 'info',
           text: `Éclosion prévue ${formatDateFR(inc.expectedHatchOn)} (${inc.eggsSet} œufs).`,
         })
       }
@@ -384,6 +404,7 @@ export function DashboardPage() {
         out.push({
           id: `rem-${r.id}`,
           info: true,
+          tone: 'info',
           text: `Rappel en retard : ${r.title} (échéance ${formatDateFR(r.dueOn)}).`,
         })
       }
@@ -512,6 +533,10 @@ export function DashboardPage() {
       }
     }
 
+    // Production par bande et par couleur de lot (bandes mixtes : 2 courbes).
+    const prodByBandColor = dailyProductionByBandColor(entriesInRange, bands, eggsPerTray)
+    const curves = bandCurves(activeBands)
+
     const series: ChartSeries[] = []
     if (measure === 'production') {
       series.push({
@@ -528,18 +553,29 @@ export function DashboardPage() {
             key: c,
             label: c === 'roux' ? 'Roux' : 'Blanc',
             values: dates.map((d) => valueAt(d, c)),
-            colorVar: c === 'roux' ? 'var(--series-1)' : 'var(--series-2)',
+            colorVar: COLOR_CURVE_VAR[c],
           })
         }
       } else {
         for (const b of activeBands) {
-          series.push({
-            key: b.id,
-            label: b.name,
-            sublabel: eggColorLabel(b.eggColor),
-            values: dates.map((d) => valueAt(d, b.id)),
-            colorVar: `var(--series-${(activeBands.indexOf(b) % 4) + 1})`,
-          })
+          const sublabel = eggColorLabel(b.eggColor)
+          for (const cv of curves.get(b.id) ?? []) {
+            const key = cv.sub ? `${b.id}:${cv.sub}` : b.id
+            const values = cv.sub
+              ? dates.map(
+                  (d) =>
+                    ((prodByBandColor.get(b.id)?.get(cv.sub as EggColor)?.get(d) ?? 0) /
+                      eggsPerTray),
+                )
+              : dates.map((d) => valueAt(d, b.id))
+            series.push({
+              key,
+              label: cv.label,
+              sublabel,
+              values,
+              colorVar: cv.colorVar,
+            })
+          }
         }
       }
     } else {
@@ -808,7 +844,8 @@ export function DashboardPage() {
                 type="checkbox"
                 checked={compare}
                 onChange={(e) => setCompare(e.target.checked)}
-                className="accent-[#c8f542] w-4 h-4"
+                style={{ accentColor: 'var(--ac)' }}
+                className="w-4 h-4"
               />
               Comparer avec la période précédente
             </label>
@@ -860,13 +897,13 @@ export function DashboardPage() {
             {alertsExpanded ? (
               <div className="flex flex-wrap gap-2 mt-3" role="status" aria-label="Alertes">
                 {visibleAlerts.map((a) => (
-                  <span key={a.id} className="alert">
+                  <span key={a.id} className={`alert tone-${a.tone ?? 'warn'}`}>
                     {a.text}
                     {a.action ? (
                       <NavLink
                         to={a.action.to}
                         className="font-bold underline underline-offset-2"
-                        style={{ color: 'var(--accent-text)' }}
+                        style={{ color: 'var(--tone)' }}
                       >
                         {a.action.label}
                       </NavLink>
@@ -947,7 +984,7 @@ export function DashboardPage() {
                       style={{ border: '1px solid var(--glass-border)', background: 'var(--glass-bg)' }}
                     >
                       <p className="text-xs font-semibold leading-snug break-words">{b.name}</p>
-                      <p className="text-xs text-secondary">{bandEggLabel(b)}</p>
+                      <p className="text-xs text-secondary"><EggTag color={b.eggColor} /></p>
                       <p className="text-lg font-bold tabular-nums mt-1">
                         {v > 0 ? formatPO(v, eggsPerTray) : '—'}
                       </p>
@@ -974,16 +1011,20 @@ export function DashboardPage() {
       <div className="grid grid-cols-2 md:grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-3">
         <StatCard
           label="Stock œufs sains"
+          icon={<IconStock width={20} height={20} />}
+          tone="neutral"
           value={stockTotal > 0 ? formatPO(stockTotal, eggsPerTray) : '—'}
           revealDelay={DELAY * 4}
         />
         <StatCard
           label="Taux de ponte moyen"
+          icon={<IconProduction width={20} height={20} />}
+          tone="ok"
           value={
             avgRate === null ? (
               '—'
             ) : avgRate > 100 ? (
-              <span className="alert" title="Vérifie l’effectif de la bande ou la saisie" style={{ fontSize: '0.8rem' }}>
+              <span className="alert tone-warn" title="Vérifie l’effectif de la bande ou la saisie" style={{ fontSize: '0.8rem' }}>
                 Taux supérieur à 100 %
               </span>
             ) : (
@@ -994,6 +1035,8 @@ export function DashboardPage() {
         />
         <StatCard
           label="Cassés (période)"
+          icon={<IconExpenses width={20} height={20} />}
+          tone="warn"
           value={entriesInRange.length === 0 ? '—' : brokenPeriod}
           revealDelay={DELAY * 6}
           trend={
@@ -1007,6 +1050,8 @@ export function DashboardPage() {
         />
         <StatCard
           label="Ventes"
+          icon={<IconSales width={20} height={20} />}
+          tone="info"
           value={sales.length === 0 ? '—' : ventes > 0 ? fcfa(ventes) : '—'}
           revealDelay={DELAY * 7}
           trend={
@@ -1017,6 +1062,8 @@ export function DashboardPage() {
         />
         <StatCard
           label="Dépenses"
+          icon={<IconExpenses width={20} height={20} />}
+          tone="warn"
           value={expenses.length === 0 ? '—' : depenses > 0 ? fcfa(depenses) : '—'}
           revealDelay={DELAY * 8}
           trend={
@@ -1027,6 +1074,8 @@ export function DashboardPage() {
         />
         <StatCard
           label="Bénéfice"
+          icon={<IconCash width={20} height={20} />}
+          tone="ok"
           value={expenses.length === 0 ? '—' : fcfa(benefice)}
           revealDelay={DELAY * 9}
           trend={
@@ -1037,11 +1086,15 @@ export function DashboardPage() {
         />
         <StatCard
           label="À encaisser"
+          icon={<IconCash width={20} height={20} />}
+          tone="warn"
           value={aEncaisser > 0 ? fcfa(aEncaisser) : '—'}
           revealDelay={DELAY * 10}
         />
         <StatCard
           label="Trésorerie"
+          icon={<IconCash width={20} height={20} />}
+          tone="info"
           value={hasCashData ? fcfa(tresorerie.solde) : '—'}
           revealDelay={DELAY * 11}
         />
@@ -1054,6 +1107,8 @@ export function DashboardPage() {
             <StatCard
               key={c}
               label={`Œufs ${c === 'roux' ? 'roux' : 'blanc'}`}
+              icon={<EggDots color={c} size={14} />}
+              tone="neutral"
               value={
                 !hasData ? (
                   '—'

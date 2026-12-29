@@ -11,6 +11,7 @@ import { useToast } from '../components/ui/toast-context'
 import { useData } from '../data/hooks'
 import { bandLotColor, fertilityPct, hatchRate, incubationDaysLeft, stockByBand, stockOf } from '../lib/calc'
 import { bandOptionLabel, EGG_COLOR_LABEL } from '../lib/labels'
+import { EggDots } from '../components/EggTag'
 import { formatDateFR, todayISO } from '../lib/dates'
 import { formatPO } from '../lib/format'
 import type { EggColor, Incubation } from '../data/types'
@@ -335,6 +336,7 @@ export function IncubationPage() {
                     }
                     onClick={() => setStColor(c)}
                   >
+                    <EggDots color={c} size={9} />
                     {EGG_COLOR_LABEL[c]}
                   </button>
                 ))}

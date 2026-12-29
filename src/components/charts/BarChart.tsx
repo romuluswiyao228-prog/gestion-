@@ -75,7 +75,8 @@ export function BarChart({ dates, sales, expenses, byMonth = false }: BarChartPr
                 className="w-full rounded-t transition-all"
                 style={{
                   height: `${Math.max(hSales, 1.5)}%`,
-                  background: isLast ? 'var(--accent)' : 'var(--glass-bg-strong)',
+                  background: isLast ? 'var(--chart-general)' : 'var(--text)',
+                  opacity: isLast ? 1 : 0.85,
                   border: '1px solid var(--glass-border)',
                   animation: `bar-grow 0.6s ${i * 30}ms var(--ease) both`,
                 }}
@@ -85,8 +86,8 @@ export function BarChart({ dates, sales, expenses, byMonth = false }: BarChartPr
                 className="w-full rounded-t"
                 style={{
                   height: `${Math.max(hExp, 1.5)}%`,
-                  background: 'var(--text-secondary)',
-                  opacity: 0.55,
+                  background: 'var(--warn)',
+                  opacity: 0.5,
                   animation: `bar-grow 0.6s ${i * 30 + 60}ms var(--ease) both`,
                 }}
                 title={`Dépenses : ${fcfa(b.expenses)}`}
@@ -101,11 +102,11 @@ export function BarChart({ dates, sales, expenses, byMonth = false }: BarChartPr
       </div>
       <div className="flex gap-4 mt-2 text-xs text-secondary">
         <span className="flex items-center gap-1.5">
-          <span className="inline-block w-3 h-3 rounded-sm" style={{ background: 'var(--glass-bg-strong)', border: '1px solid var(--glass-border)' }} />
+          <span className="inline-block w-3 h-3 rounded-sm" style={{ background: 'var(--text)', opacity: 0.85 }} />
           Ventes
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="inline-block w-3 h-3 rounded-sm" style={{ background: 'var(--text-secondary)', opacity: 0.55 }} />
+          <span className="inline-block w-3 h-3 rounded-sm" style={{ background: 'var(--warn)', opacity: 0.5 }} />
           Dépenses
         </span>
       </div>

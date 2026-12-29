@@ -22,6 +22,7 @@ import { DataProvider } from './data/provider'
 import { PageErrorBoundary } from './components/PageErrorBoundary'
 import { PwaManager } from './components/PwaManager'
 import { ThemeProvider } from './theme'
+import { AccentProvider } from './accent'
 import { ToastProvider } from './components/ui/Toast'
 import { StoreErrorToasts } from './components/StoreErrorToasts'
 import { NAV_ITEMS } from './navItems'
@@ -81,6 +82,7 @@ export default function App() {
     <ThemeProvider>
       <AuthProvider>
         <DataProvider>
+          <AccentProvider>
           <ToastProvider>
             <StoreErrorToasts />
             <LightModeAttribute />
@@ -123,6 +125,7 @@ export default function App() {
               </Routes>
             </BrowserRouter>
           </ToastProvider>
+          </AccentProvider>
         </DataProvider>
       </AuthProvider>
     </ThemeProvider>

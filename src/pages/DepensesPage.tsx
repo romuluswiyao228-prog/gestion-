@@ -21,6 +21,7 @@ import {
 import { addDays, formatDateFR, todayISO } from '../lib/dates'
 import { fcfa } from '../lib/format'
 import { bandOptionLabel } from '../lib/labels'
+import { IconExpenses } from '../components/layout/icons'
 import type {
   Expense,
   ExpenseCategory,
@@ -428,15 +429,19 @@ export function DepensesPage() {
 
       {/* Cartes période */}
       <div className="grid grid-cols-2 md:grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-4">
-        <StatCard label="Total dépenses (période)" value={countPeriod > 0 ? fcfa(totalPeriod) : '—'} revealDelay={0} />
-        <StatCard label="Nombre de dépenses" value={countPeriod > 0 ? countPeriod : '—'} revealDelay={55} />
+        <StatCard label="Total dépenses (période)" icon={<IconExpenses width={20} height={20} />} tone="warn" value={countPeriod > 0 ? fcfa(totalPeriod) : '—'} revealDelay={0} />
+        <StatCard label="Nombre de dépenses" icon={<IconExpenses width={20} height={20} />} tone="neutral" value={countPeriod > 0 ? countPeriod : '—'} revealDelay={55} />
         <StatCard
           label="Catégorie la plus coûteuse"
+          icon={<IconExpenses width={20} height={20} />}
+          tone="warn"
           value={topCategory ? catName(topCategory.id) : '—'}
           revealDelay={110}
         />
         <StatCard
           label="Coût moyen par plateau"
+          icon={<IconExpenses width={20} height={20} />}
+          tone="accent"
           value={cpt !== null ? `${fcfa(Math.round(cpt))}` : traysPeriod > 0 || expenses.length > 0 ? '—' : '—'}
           revealDelay={165}
         />
@@ -467,7 +472,7 @@ export function DepensesPage() {
                       className="flex-1 min-w-0 rounded-lg px-3 py-2"
                       style={
                         overdue || soon
-                          ? { border: '1.5px solid var(--danger)' }
+                          ? { border: '1.5px solid var(--danger-border)' }
                           : { border: '1px solid var(--glass-border)' }
                       }
                     >

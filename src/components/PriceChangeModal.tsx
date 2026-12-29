@@ -8,6 +8,7 @@ import { useData } from '../data/hooks'
 import { addDays, todayISO } from '../lib/dates'
 import { bandLotColor } from '../lib/calc'
 import { CHANNEL_LABEL, EGG_COLOR_LABEL } from '../lib/labels'
+import { EggDots } from './EggTag'
 import type { Channel, EggColor, PriceChange } from '../data/types'
 
 interface PriceChangeModalProps {
@@ -181,6 +182,7 @@ export function PriceChangeModal({ open, onClose, bandId, channel: channelPreset
                   }
                   onClick={() => setColor(c)}
                 >
+                  <EggDots color={c} size={9} />
                   {EGG_COLOR_LABEL[c]}
                 </button>
               ))}

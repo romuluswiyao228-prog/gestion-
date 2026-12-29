@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { useCountUp } from '../../lib/useCountUp'
 import { GlassCard } from './GlassCard'
+import type { StatusTone } from './statusTone'
 
 interface StatCardProps {
   label: string
@@ -9,6 +10,8 @@ interface StatCardProps {
   suffix?: string
   trend?: { direction: 'up' | 'down' | 'flat'; label: string }
   icon?: ReactNode
+  /** Teinte de la pastille d'icône (production citron, ventes info, etc.). */
+  tone?: StatusTone | 'accent'
   revealDelay?: number
 }
 
@@ -18,7 +21,7 @@ function AnimatedNumber({ value }: { value: number }) {
 }
 
 /** Carte de statistique : libellé, valeur animée (useCountUp si numérique), pastille d'évolution. */
-export function StatCard({ label, value, suffix, trend, icon, revealDelay }: StatCardProps) {
+export function StatCard({ label, value, suffix, trend, icon, tone = 'neutral', revealDelay }: StatCardProps) {
   return (
     <GlassCard revealDelay={revealDelay} className="p-5">
       <div className="flex items-start justify-between gap-3">
@@ -30,15 +33,17 @@ export function StatCard({ label, value, suffix, trend, icon, revealDelay }: Sta
           </p>
           {trend ? (
             <span
-              className={`trend mt-2 ${
-                trend.direction === 'up' ? 'up' : trend.direction === 'down' ? 'down' : ''
-              }`}
+              className={`trend mt-2 ${trend.direction}`}
             >
               {trend.label}
             </span>
           ) : null}
         </div>
-        {icon ? <div className="shrink-0 text-secondary">{icon}</div> : null}
+        {icon ? (
+          <div className={`stat-ico tone-${tone}`} aria-hidden="true">
+            {icon}
+          </div>
+        ) : null}
       </div>
     </GlassCard>
   )

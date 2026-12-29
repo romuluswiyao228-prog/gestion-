@@ -15,6 +15,7 @@ import {
   clientBalance,
   costPerTray,
   dailyProductionByBand,
+  dailyProductionByBandColor,
   dailyProductionTotal,
   datesInRange,
   expensesTotalInRange,
@@ -35,6 +36,8 @@ import {
 import { addDays, formatDateFR, isISODate, todayISO } from '../lib/dates'
 import { fcfa, formatPO } from '../lib/format'
 import { eggColorLabel, EGG_COLOR_LABEL, PAYMENT_METHOD_LABEL, SUPPLY_CATEGORY_LABEL } from '../lib/labels'
+import { bandCurves } from '../lib/chartColors'
+import { EggTag } from '../components/EggTag'
 import type { Band, EggColor, ProductionEntry } from '../data/types'
 
 function rangeFromParams(sp: URLSearchParams): { from: string; to: string } {
@@ -121,10 +124,16 @@ export function ReportPage() {
     })
   }, [entries, bands, activeBands, dates, prodTotal, eggsPerTray, productionEntries, farmEvents, range])
 
+  const prodByBandColor = useMemo(
+    () => dailyProductionByBandColor(entries, bands, eggsPerTray),
+    [entries, bands, eggsPerTray],
+  )
+
   // ---------- Série pour le graphique (en plateaux) ----------
   const chartSeries = useMemo<ChartSeries[]>(() => {
     const toPlateaux = (m: Map<string, number> | undefined) =>
       dates.map((d) => ((m?.get(d) ?? 0) / eggsPerTray))
+    const curves = bandCurves(activeBands)
     const out: ChartSeries[] = [
       {
         key: 'general',
@@ -134,17 +143,27 @@ export function ReportPage() {
         isGeneral: true,
       },
     ]
-    activeBands.forEach((b, i) => {
-      out.push({
-        key: b.id,
-        label: b.name,
-        sublabel: eggColorLabel(b.eggColor),
-        values: toPlateaux(prodByBand.get(b.id)),
-        colorVar: `var(--series-${(i % 4) + 1})`,
-      })
-    })
+    for (const b of activeBands) {
+      const sublabel = eggColorLabel(b.eggColor)
+      for (const cv of curves.get(b.id) ?? []) {
+        const key = cv.sub ? `${b.id}:${cv.sub}` : b.id
+        const values = cv.sub
+          ? dates.map(
+              (d) =>
+                ((prodByBandColor.get(b.id)?.get(cv.sub as EggColor)?.get(d) ?? 0) / eggsPerTray),
+            )
+          : toPlateaux(prodByBand.get(b.id))
+        out.push({
+          key,
+          label: cv.label,
+          sublabel,
+          values,
+          colorVar: cv.colorVar,
+        })
+      }
+    }
     return out
-  }, [dates, prodTotal, prodByBand, activeBands, eggsPerTray])
+  }, [dates, prodTotal, prodByBand, prodByBandColor, activeBands, eggsPerTray])
 
   // ---------- Tableau ----------
   const tableRows = useMemo(() => {
@@ -587,7 +606,7 @@ export function ReportPage() {
                       return (
                         <tr key={c}>
                           <td className="py-1 pr-3 border-b border-black/10 font-semibold">
-                            {EGG_COLOR_LABEL[c]}
+                            <EggTag color={c} />
                           </td>
                           <td className="text-right py-1 px-3 border-b border-black/10 tabular-nums">
                             {t.eggs > 0 ? formatPO(t.eggs, eggsPerTray) : '—'}
@@ -897,7 +916,7 @@ export function ReportPage() {
                           return (
                             <tr key={`${b.id}-${c}`}>
                               <td className="py-1 pr-3 border-b border-black/10">
-                                {b.name} — {EGG_COLOR_LABEL[c]}
+                                {b.name} — <EggTag color={c} />
                               </td>
                               <td className="text-right py-1 pl-3 border-b border-black/10 tabular-nums">
                                 {s > 0 ? `${formatPO(s, eggsPerTray)} (${s.toLocaleString('fr-FR')})` : '—'}

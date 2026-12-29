@@ -21,7 +21,8 @@ import {
 } from '../lib/calc'
 import { formatDateFR, todayISO } from '../lib/dates'
 import { fcfa } from '../lib/format'
-import { CHANNEL_LABEL, CLIENT_TYPE_LABEL, PAYMENT_METHOD_LABEL, SALE_STATUS_LABEL, SETTLEMENT_LABEL } from '../lib/labels'
+import { CHANNEL_LABEL, CLIENT_TYPE_LABEL, PAYMENT_METHOD_LABEL, SETTLEMENT_LABEL } from '../lib/labels'
+import { StatusChip } from '../components/ui/StatusChip'
 import type { Client, ClientType, Payment, Settlement } from '../data/types'
 
 interface ClientForm {
@@ -213,7 +214,8 @@ export function ClientsPage() {
               type="checkbox"
               checked={showArchived}
               onChange={(e) => setShowArchived(e.target.checked)}
-              className="accent-[#c8f542] w-4 h-4"
+              style={{ accentColor: 'var(--ac)' }}
+              className="w-4 h-4"
             />
             Voir les archivés
           </label>
@@ -489,7 +491,7 @@ export function ClientsPage() {
                       <span className="text-xs text-secondary">
                         reste {fcfa(amounts.remaining)} · échéance {formatDateFR(due)}
                       </span>
-                      <Chip>{SALE_STATUS_LABEL[status]}</Chip>
+                      <StatusChip status={status} />
                     </li>
                   ))}
                 </ul>

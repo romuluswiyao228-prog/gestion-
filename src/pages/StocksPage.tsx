@@ -13,6 +13,7 @@ import { formatDateFR, todayISO } from '../lib/dates'
 import { formatPO, parsePO } from '../lib/format'
 import { useData } from '../data/hooks'
 import { SuppliesPanel } from '../components/SuppliesPanel'
+import { EggDots, EggTag } from '../components/EggTag'
 import { EGG_COLOR_LABEL } from '../lib/labels'
 import type { EggColor, EggMovement, MovementKind } from '../data/types'
 
@@ -276,7 +277,7 @@ export function StocksPage() {
                 header: 'Couleur',
                 render: (m) => {
                   const c = lotColorOf(m, bands.find((b) => b.id === m.bandId))
-                  return c ? <span className="text-secondary text-sm">{EGG_COLOR_LABEL[c]}</span> : '—'
+                  return c ? <EggTag color={c} className="text-secondary text-sm" /> : '—'
                 },
               },
               {
@@ -356,6 +357,7 @@ export function StocksPage() {
                     }
                     onClick={() => setExColor(c)}
                   >
+                    <EggDots color={c} size={9} />
                     {EGG_COLOR_LABEL[c]}
                   </button>
                 ))}
@@ -365,7 +367,12 @@ export function StocksPage() {
               <p className="text-xs text-secondary tabular-nums">
                 Stock disponible : {bandStock > 0 ? formatPO(bandStock, eggsPerTray) : '—'} (
                 {bandStock.toLocaleString('fr-FR')} œufs)
-                {exitBand?.eggColor === 'mixte' && exitColor ? ` — ${EGG_COLOR_LABEL[exitColor]}` : ''}
+                {exitBand?.eggColor === 'mixte' && exitColor ? (
+                  <>
+                    {' — '}
+                    <EggTag color={exitColor} />
+                  </>
+                ) : null}
               </p>
             ) : null}
           </div>

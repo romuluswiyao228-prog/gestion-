@@ -11,7 +11,8 @@ import { stockByBand, stockOf } from '../lib/calc'
 import { formatDateFR, todayISO } from '../lib/dates'
 import { formatPO } from '../lib/format'
 import { useData } from '../data/hooks'
-import { bandEggLabel, BAND_COLOR_LABEL } from '../lib/labels'
+import { BAND_COLOR_LABEL } from '../lib/labels'
+import { EggDots, EggTag } from '../components/EggTag'
 import type { Band, BandCaliber, BandColor, EggColor, HeadcountReason } from '../data/types'
 
 const CALIBER_LABEL: Record<BandCaliber, string> = { petit: 'Petit', moyen: 'Moyen', gros: 'Gros' }
@@ -320,7 +321,7 @@ export function BandesPage() {
       </Reveal>
 
       {duplicateNames.length > 0 ? (
-        <p className="alert" role="status">
+        <p className="alert tone-warn" role="status">
           Nom en double : {duplicateNames.map((names) => names.join(' / ')).join(' · ')} — renommez
           une des bandes pour éviter les confusions.
         </p>
@@ -356,16 +357,20 @@ export function BandesPage() {
                     </Chip>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    <Chip>{bandEggLabel(b)}</Chip>
+                    <Chip>
+                      <EggTag color={b.eggColor} />
+                    </Chip>
                     {b.caliber ? <Chip>{CALIBER_LABEL[b.caliber]}</Chip> : null}
                     {b.eggColor === 'mixte' ? (
                       <>
                         <Chip>
+                          <EggDots color="roux" size={8} />
                           {b.headcountRoux === null || b.headcountRoux === undefined
                             ? 'Roux à renseigner'
                             : `${b.headcountRoux} poules roux`}
                         </Chip>
                         <Chip>
+                          <EggDots color="blanc" size={8} />
                           {b.headcountBlanc === null || b.headcountBlanc === undefined
                             ? 'Blanc à renseigner'
                             : `${b.headcountBlanc} poules blanc`}
@@ -502,6 +507,7 @@ export function BandesPage() {
                   }
                   onClick={() => setForm({ ...form, eggColor: c })}
                 >
+                  <EggDots color={c} size={9} />
                   {BAND_COLOR_LABEL[c]}
                 </button>
               ))}

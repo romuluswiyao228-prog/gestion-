@@ -255,7 +255,7 @@ export function Layout() {
           >
             <span
               className="inline-block w-1.5 h-1.5 rounded-full"
-              style={{ background: online ? '#7ac74f' : 'var(--danger)' }}
+              style={{ background: online ? 'var(--ok)' : 'var(--danger)' }}
             />
             <span className="hidden sm:inline">{online ? 'En ligne' : 'Hors ligne'}</span>
           </span>

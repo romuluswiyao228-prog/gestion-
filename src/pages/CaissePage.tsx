@@ -16,6 +16,7 @@ import { useData } from '../data/hooks'
 import { addDays, formatDateFR, todayISO } from '../lib/dates'
 import { fcfa } from '../lib/format'
 import { cashGap, treasury } from '../lib/calc'
+import { IconCash, IconExpenses, IconSales } from '../components/layout/icons'
 import type { CashCount, CashMovement, CashMovementKind } from '../data/types'
 
 const KIND_LABEL: Record<CashMovementKind, string> = {
@@ -212,10 +213,10 @@ export function CaissePage() {
 
       {/* Cartes */}
       <div className="grid grid-cols-2 md:grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-4">
-        <StatCard label="Trésorerie (depuis le début)" value={treasuryAll.solde !== 0 || payments.length + expenses.length + cashMovements.length > 0 ? fcfa(treasuryAll.solde) : '—'} revealDelay={0} />
-        <StatCard label="Solde sur la période" value={treasuryPeriod.solde !== 0 ? fcfa(treasuryPeriod.solde) : '—'} revealDelay={55} />
-        <StatCard label="Encaissements (période)" value={treasuryPeriod.encaissements > 0 ? fcfa(treasuryPeriod.encaissements) : '—'} revealDelay={110} />
-        <StatCard label="Sorties (période)" value={treasuryPeriod.depenses + treasuryPeriod.remboursements + treasuryPeriod.retraits + treasuryPeriod.autresSorties > 0 ? fcfa(treasuryPeriod.depenses + treasuryPeriod.remboursements + treasuryPeriod.retraits + treasuryPeriod.autresSorties) : '—'} revealDelay={165} />
+        <StatCard label="Trésorerie (depuis le début)" icon={<IconCash width={20} height={20} />} tone="info" value={treasuryAll.solde !== 0 || payments.length + expenses.length + cashMovements.length > 0 ? fcfa(treasuryAll.solde) : '—'} revealDelay={0} />
+        <StatCard label="Solde sur la période" icon={<IconCash width={20} height={20} />} tone="info" value={treasuryPeriod.solde !== 0 ? fcfa(treasuryPeriod.solde) : '—'} revealDelay={55} />
+        <StatCard label="Encaissements (période)" icon={<IconSales width={20} height={20} />} tone="ok" value={treasuryPeriod.encaissements > 0 ? fcfa(treasuryPeriod.encaissements) : '—'} revealDelay={110} />
+        <StatCard label="Sorties (période)" icon={<IconExpenses width={20} height={20} />} tone="warn" value={treasuryPeriod.depenses + treasuryPeriod.remboursements + treasuryPeriod.retraits + treasuryPeriod.autresSorties > 0 ? fcfa(treasuryPeriod.depenses + treasuryPeriod.remboursements + treasuryPeriod.retraits + treasuryPeriod.autresSorties) : '—'} revealDelay={165} />
       </div>
 
       {/* Apports du promoteur */}
@@ -357,15 +358,11 @@ export function CaissePage() {
                         </p>
                       </div>
                       {gap === 0 ? (
-                        <Chip>Aucun écart</Chip>
+                        <Chip tone="ok">Aucun écart</Chip>
                       ) : (
-                        <span
-                          className="inline-flex items-center gap-1.5 text-xs font-bold px-2 py-1 rounded-full"
-                          style={{ border: '1.5px solid var(--danger)', color: 'var(--danger)' }}
-                        >
-                          <span className="inline-block w-1.5 h-1.5 rounded-full" style={{ background: 'var(--danger)' }} />
+                        <Chip tone="danger">
                           {gap > 0 ? `Excédent ${fcfa(gap)}` : `Manque ${fcfa(Math.abs(gap))}`}
-                        </span>
+                        </Chip>
                       )}
                       <Button variant="outline" className="!py-1 !px-2.5 text-xs" onClick={() => setConfirmDeleteCount(c)}>Supprimer</Button>
                     </div>

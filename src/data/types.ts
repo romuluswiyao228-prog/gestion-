@@ -261,6 +261,8 @@ export interface Settings {
   farmName: string
   /** Module Incubation : désactivé par défaut. */
   incubationEnabled?: boolean
+  /** Thème d'accent (Apparence) : 'citron' | 'ambre' | 'bleu' | 'blanc'. */
+  accent?: 'citron' | 'ambre' | 'bleu' | 'blanc'
 }
 
 /** Ensemble des collections stockées. Les noms de champs

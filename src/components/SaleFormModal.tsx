@@ -16,6 +16,7 @@ import {
 } from '../lib/calc'
 import { fcfa, formatPO, parsePO } from '../lib/format'
 import { bandOptionLabel, CHANNEL_LABEL, EGG_COLOR_LABEL, PAYMENT_METHOD_LABEL } from '../lib/labels'
+import { EggDots } from './EggTag'
 import { todayISO } from '../lib/dates'
 import type { Channel, EggColor, PaymentMethod, Sale } from '../data/types'
 
@@ -485,6 +486,7 @@ export function SaleFormModal({ open, onClose, sale, onDefinePrice }: SaleFormMo
                               })
                             }}
                           >
+                            <EggDots color={c} size={9} />
                             {EGG_COLOR_LABEL[c]}
                           </button>
                         ))}
@@ -577,7 +579,8 @@ export function SaleFormModal({ open, onClose, sale, onDefinePrice }: SaleFormMo
                   type="checkbox"
                   checked={paidAll}
                   onChange={(e) => setPaidAll(e.target.checked)}
-                  className="accent-[#c8f542] w-4 h-4"
+                  style={{ accentColor: 'var(--ac)' }}
+                  className="w-4 h-4"
                 />
                 Payé en totalité
               </label>

@@ -5,7 +5,7 @@ import { PaymentModal } from '../components/PaymentModal'
 import { PriceChangeModal } from '../components/PriceChangeModal'
 import { SaleFormModal } from '../components/SaleFormModal'
 import { Button } from '../components/ui/Button'
-import { Chip } from '../components/ui/Chip'
+import { StatusChip } from '../components/ui/StatusChip'
 import { DataTable } from '../components/ui/DataTable'
 import { DateRangePicker, type DateRange } from '../components/ui/DateRangePicker'
 import { EmptyState } from '../components/ui/EmptyState'
@@ -34,10 +34,11 @@ import {
   bandOptionLabel,
   CHANNEL_LABEL,
   CLIENT_TYPE_LABEL,
-  EGG_COLOR_LABEL,
   SALE_STATUS_LABEL,
   SETTLEMENT_LABEL,
 } from '../lib/labels'
+import { EggTag } from '../components/EggTag'
+import { IconCash, IconProduction, IconSales } from '../components/layout/icons'
 import type {
   Channel,
   Client,
@@ -346,11 +347,13 @@ export function VentesPage() {
         <>
           {/* Cartes du jour */}
           <div className="grid grid-cols-2 md:grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-4">
-            <StatCard label="Ventes du jour" value={ventesJour > 0 ? fcfa(ventesJour) : '—'} revealDelay={0} />
-            <StatCard label="Encaissé du jour" value={encaisseJour > 0 ? fcfa(encaisseJour) : '—'} revealDelay={55} />
-            <StatCard label="À encaisser" value={aEncaisser > 0 ? fcfa(aEncaisser) : '—'} revealDelay={110} />
+            <StatCard label="Ventes du jour" icon={<IconSales width={20} height={20} />} tone="info" value={ventesJour > 0 ? fcfa(ventesJour) : '—'} revealDelay={0} />
+            <StatCard label="Encaissé du jour" icon={<IconCash width={20} height={20} />} tone="ok" value={encaisseJour > 0 ? fcfa(encaisseJour) : '—'} revealDelay={55} />
+            <StatCard label="À encaisser" icon={<IconCash width={20} height={20} />} tone="warn" value={aEncaisser > 0 ? fcfa(aEncaisser) : '—'} revealDelay={110} />
             <StatCard
               label="Plateaux vendus du jour"
+              icon={<IconProduction width={20} height={20} />}
+              tone="accent"
               value={plateauxJour > 0 ? formatPO(plateauxJour, ept) : '—'}
               revealDelay={165}
             />
@@ -550,21 +553,7 @@ export function VentesPage() {
                     {
                       key: 'statut',
                       header: 'Statut',
-                      render: (r) =>
-                        r.status === 'en_retard' ? (
-                          <span
-                            className="inline-flex items-center gap-1.5 text-xs font-bold px-2 py-0.5 rounded-full"
-                            style={{
-                              border: '1.5px solid var(--danger)',
-                              color: 'var(--danger)',
-                            }}
-                          >
-                            <span className="inline-block w-1.5 h-1.5 rounded-full" style={{ background: 'var(--danger)' }} />
-                            {SALE_STATUS_LABEL[r.status]}
-                          </span>
-                        ) : (
-                          <Chip>{SALE_STATUS_LABEL[r.status]}</Chip>
-                        ),
+                      render: (r) => <StatusChip status={r.status} />,
                     },
                     {
                       key: 'actions',
@@ -629,7 +618,7 @@ export function VentesPage() {
                         price !== null && costEst !== null ? price - costEst : null
                       return (
                         <p className="text-xs text-secondary">
-                          {color ? `${EGG_COLOR_LABEL[color]} · ` : ''}
+                          {color ? <EggTag color={color} className="mr-1" /> : null}
                           Ferme : {pf ? `${fcfa(pf.priceFcfa)} (depuis le ${formatDateFR(pf.effectiveFrom)})` : '—'}
                           {' · '}
                           Boutique : {pb ? `${fcfa(pb.priceFcfa)} (depuis le ${formatDateFR(pb.effectiveFrom)})` : '—'}
@@ -729,7 +718,12 @@ export function VentesPage() {
                         <div className="flex-1 min-w-0">
                           <p className="font-semibold text-sm">
                             {bandName(pc.bandId)} · {CHANNEL_LABEL[pc.channel]}
-                            {pc.eggColor ? ` · ${EGG_COLOR_LABEL[pc.eggColor]}` : ''}
+                            {pc.eggColor ? (
+                              <>
+                                {' · '}
+                                <EggTag color={pc.eggColor} />
+                              </>
+                            ) : null}
                           </p>
                           <p className="text-xs text-secondary">
                             {fcfa(pc.priceFcfa)} · effet le {formatDateFR(pc.effectiveFrom)}

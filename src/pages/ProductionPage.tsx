@@ -28,7 +28,9 @@ import { addDays, formatDateFR, todayISO } from '../lib/dates'
 import { formatPO, parsePO } from '../lib/format'
 import { useData } from '../data/hooks'
 import { BandTag } from '../components/BandTag'
+import { EggTag } from '../components/EggTag'
 import { bandOptionLabel, EGG_COLOR_LABEL } from '../lib/labels'
+import { IconExpenses, IconProduction, IconStock } from '../components/layout/icons'
 import type { Band, EggColor, FarmEvent, ProductionEntry } from '../data/types'
 
 interface RowState {
@@ -401,21 +403,29 @@ export function ProductionPage() {
       <div className="grid grid-cols-2 md:grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-4">
         <StatCard
           label="Production du jour"
+          icon={<IconProduction width={20} height={20} />}
+          tone="ok"
           value={todayByDate ? formatPO(todayByDate.healthy, eggsPerTray) : '—'}
           revealDelay={0}
         />
         <StatCard
           label="Stock d’œufs sains"
+          icon={<IconStock width={20} height={20} />}
+          tone="neutral"
           value={stockTotal > 0 ? formatPO(stockTotal, eggsPerTray) : '—'}
           revealDelay={55}
         />
         <StatCard
           label="Cassés (7 derniers jours)"
+          icon={<IconExpenses width={20} height={20} />}
+          tone="warn"
           value={productionEntries.length === 0 ? '—' : broken7}
           revealDelay={110}
         />
         <StatCard
           label="Taux de ponte moyen"
+          icon={<IconProduction width={20} height={20} />}
+          tone="ok"
           value={avgRate === null ? '—' : `${avgRate.toFixed(1)} %`}
           revealDelay={165}
         />
@@ -473,7 +483,7 @@ export function ProductionPage() {
                   <div key={k} className="flex flex-col gap-3">
                     {isMixte ? (
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-sm font-bold">{color ? EGG_COLOR_LABEL[color] : ''}</p>
+                        <p className="text-sm font-bold"><EggTag color={color!} /></p>
                         <p className="text-xs text-secondary tabular-nums">
                           {ct && ct.total > 0
                             ? `${formatPO(ct.sains, eggsPerTray)} sains · ${ct.broken} cassés · ${formatPO(ct.total, eggsPerTray)} total`
@@ -487,7 +497,7 @@ export function ProductionPage() {
                           {rate === null ? (
                             'Renseigne l’effectif de la bande pour voir le taux de ponte.'
                           ) : rate > 100 ? (
-                            <span className="alert">Taux supérieur à 100 % — vérifie l’effectif de la bande ou la saisie</span>
+                            <span className="alert tone-warn">Taux supérieur à 100 % — vérifie l’effectif de la bande ou la saisie</span>
                           ) : (
                             `Taux de ponte : ${rate.toFixed(1)} %`
                           )}
@@ -497,7 +507,7 @@ export function ProductionPage() {
                           {rate === null ? (
                             'Effectif de cette couleur non renseigné.'
                           ) : rate > 100 ? (
-                            <span className="alert">Taux supérieur à 100 % — vérifie l’effectif ou la saisie</span>
+                            <span className="alert tone-warn">Taux supérieur à 100 % — vérifie l’effectif ou la saisie</span>
                           ) : (
                             `Taux de ponte : ${rate.toFixed(1)} %`
                           )}
@@ -590,7 +600,7 @@ export function ProductionPage() {
                           {bandRate === null ? (
                             'Renseigne les effectifs par couleur pour voir le taux de ponte.'
                           ) : bandRate > 100 ? (
-                            <span className="alert">Taux supérieur à 100 % — vérifie les effectifs ou les saisies</span>
+                            <span className="alert tone-warn">Taux supérieur à 100 % — vérifie les effectifs ou les saisies</span>
                           ) : (
                             `Taux de ponte de la bande : ${bandRate.toFixed(1)} %`
                           )}
@@ -687,7 +697,7 @@ export function ProductionPage() {
                 header: 'Couleur',
                 render: (e) => {
                   const c = lotColorOf(e, bandById(bands, e.bandId))
-                  return c ? <span className="text-secondary text-sm">{EGG_COLOR_LABEL[c]}</span> : '—'
+                  return c ? <EggTag color={c} className="text-secondary text-sm" /> : '—'
                 },
               },
               { key: 'p', header: 'Plateaux', render: (e) => <span className="tabular-nums">{e.trays}</span> },
@@ -715,7 +725,7 @@ export function ProductionPage() {
                   if (rate === null) return <span className="text-secondary">—</span>
                   if (rate > 100) {
                     return (
-                      <span className="alert" title="Vérifie l’effectif de la bande ou la saisie">
+                      <span className="alert tone-warn" title="Vérifie l’effectif de la bande ou la saisie">
                         Taux supérieur à 100 %
                       </span>
                     )

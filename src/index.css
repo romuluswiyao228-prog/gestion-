@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+/* Propriété enregistrée : permet la transition douce de l'accent.
+   Sans prise en charge, la couleur change simplement sans transition. */
+@property --ac {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #c8f542;
+}
+
 :root {
   color-scheme: dark;
   --bg: #0a0a0a;
@@ -9,9 +17,6 @@
   --glass-bg-strong: rgba(255, 255, 255, 0.1);
   --glass-border: rgba(255, 255, 255, 0.12);
   --glass-blur: 16px;
-  --accent: #c8f542;
-  --accent-text: #0a0a0a;
-  --danger: #f87171;
   --radius: 18px;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   /* Échelle unique de superposition (z-index) */
@@ -22,18 +27,66 @@
   --z-modal: 1010;
   --z-dropdown: 1020;
   --z-toast: 1100;
+
+  /* Accent principal (modifiable dans Paramètres > Apparence) */
+  --ac: #c8f542;
+  --ac-text: #0a0a0a;
+  /* Alias historiques : --accent suit --ac automatiquement. */
+  --accent: var(--ac);
+  --accent-text: var(--ac-text);
+  /* Variantes de l'accent : fond teinté 15 %, bordure 35 %. */
+  --ac-bg: color-mix(in srgb, var(--ac) 15%, transparent);
+  --ac-border: color-mix(in srgb, var(--ac) 35%, transparent);
+
+  /* Couleurs sémantiques : texte + fond teinté 15 % + bordure 35 %.
+     Succès = vert citron (fixe, indépendant de l'accent choisi). */
+  --ok: #c8f542;
+  --ok-bg: color-mix(in srgb, #c8f542 15%, transparent);
+  --ok-border: color-mix(in srgb, #c8f542 35%, transparent);
+  --warn: #f0a35c;
+  --warn-bg: color-mix(in srgb, #f0a35c 15%, transparent);
+  --warn-border: color-mix(in srgb, #f0a35c 35%, transparent);
+  --danger: #ff6b6b;
+  --danger-bg: color-mix(in srgb, #ff6b6b 15%, transparent);
+  --danger-border: color-mix(in srgb, #ff6b6b 35%, transparent);
+  --info: #7aa2ff;
+  --info-bg: color-mix(in srgb, #7aa2ff 15%, transparent);
+  --info-border: color-mix(in srgb, #7aa2ff 35%, transparent);
+
+  /* Œufs : pastille + couleur de courbe (-ink = version lisible en thème blanc). */
+  --egg-roux: #d9814f;
+  --egg-roux-bg: color-mix(in srgb, #d9814f 15%, transparent);
+  --egg-roux-border: color-mix(in srgb, #d9814f 35%, transparent);
+  --egg-blanc: #f3ead8;
+  --egg-blanc-ink: #f3ead8;
+  --egg-blanc-bg: color-mix(in srgb, #f3ead8 15%, transparent);
+  --egg-blanc-border: color-mix(in srgb, #f3ead8 35%, transparent);
+
   /* Graphiques */
   --chart-general: #c8f542;
   --chart-grid: rgba(255, 255, 255, 0.08);
   --chart-axis: rgba(245, 245, 243, 0.35);
   --chart-event: rgba(245, 245, 243, 0.4);
-  --series-1: #f5f5f3;
-  --series-2: #a3a3a3;
-  --series-3: #6b7280;
-  --series-4: #d4d4d4;
+  /* Courbes par bande : œufs d'abord, secours ensuite. */
+  --band-roux: var(--egg-roux);
+  --band-blanc: var(--egg-blanc-ink);
+  --series-1: #7aa2ff;
+  --series-2: #b69cff;
+  --series-3: #5fd1c7;
 }
 
-[data-theme="blanc"] {
+/* Thèmes d'accent : seul --ac (et ses variantes) change. */
+[data-accent='ambre'] {
+  --ac: #f0a35c;
+}
+[data-accent='bleu'] {
+  --ac: #7aa2ff;
+}
+[data-accent='blanc'] {
+  --ac: #f5f5f3;
+}
+
+[data-theme='blanc'] {
   color-scheme: light;
   --bg: #f2f2ef;
   --text: #111111;
@@ -42,15 +95,46 @@
   --glass-bg-strong: rgba(255, 255, 255, 0.95);
   --glass-border: rgba(0, 0, 0, 0.09);
   --glass-blur: 16px;
-  --accent-text: #111111;
+  --ac-text: #111111;
+  /* Sémantique : variantes foncées pour un contraste ≥ 4,5:1 sur blanc. */
+  --ok: #4a7300;
+  --ok-bg: color-mix(in srgb, #4a7300 12%, transparent);
+  --ok-border: color-mix(in srgb, #4a7300 35%, transparent);
+  --warn: #a85a10;
+  --warn-bg: color-mix(in srgb, #a85a10 12%, transparent);
+  --warn-border: color-mix(in srgb, #a85a10 35%, transparent);
+  --danger: #c62f2f;
+  --danger-bg: color-mix(in srgb, #c62f2f 10%, transparent);
+  --danger-border: color-mix(in srgb, #c62f2f 35%, transparent);
+  --info: #2f5fc4;
+  --info-bg: color-mix(in srgb, #2f5fc4 10%, transparent);
+  --info-border: color-mix(in srgb, #2f5fc4 35%, transparent);
+  /* Œufs : le blanc garde une bordure pour rester visible sur fond clair. */
+  --egg-blanc-ink: #8a7a5c;
+  --egg-blanc-bg: color-mix(in srgb, #8a7a5c 14%, transparent);
+  --egg-blanc-border: #c9bb9d;
+  /* Graphiques : général en noir, secours foncés pour rester visibles. */
   --chart-general: #111111;
   --chart-grid: rgba(0, 0, 0, 0.08);
   --chart-axis: rgba(17, 17, 17, 0.4);
   --chart-event: rgba(17, 17, 17, 0.35);
-  --series-1: #111111;
-  --series-2: #525252;
-  --series-3: #737373;
-  --series-4: #a3a3a3;
+  --series-1: #2f5fc4;
+  --series-2: #6d4fc4;
+  --series-3: #128a80;
+}
+
+/* Transition douce (0,9 s) de l'accent ; désactivée en mode léger
+   et lorsque l'utilisateur réduit les animations. */
+html {
+  transition: --ac 0.9s ease;
+}
+html[data-light-mode] {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    transition: none;
+  }
 }
 
 html {
@@ -172,7 +256,8 @@ body::before {
   background: var(--glass-bg);
 }
 
-/* Pastille d'évolution : contour + petit rond, pas de fond coloré */
+/* Pastille d'évolution : contour + petit rond plein, jamais la couleur seule.
+   up = succès, down = danger, neutre = gris. */
 .trend {
   display: inline-flex;
   align-items: center;
@@ -185,42 +270,154 @@ body::before {
   color: var(--text-secondary);
 }
 .trend.up {
-  color: var(--text);
+  color: var(--ok);
+  border-color: var(--ok-border);
 }
 .trend.up::before {
   content: "";
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--ok);
+}
+.trend.down {
+  color: var(--danger);
+  border-color: var(--danger-border);
 }
 .trend.down::before {
   content: "";
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: transparent;
-  border: 1.5px solid var(--text-secondary);
+  background: var(--danger);
+}
+.trend.flat::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-secondary);
 }
 
-/* Alerte : contour + petit rond, jamais de fond coloré */
+/* ---------- Tons sémantiques (pastilles, alertes, icônes de cartes) ---------- */
+.tone-ok {
+  --tone: var(--ok);
+  --tone-bg: var(--ok-bg);
+  --tone-border: var(--ok-border);
+}
+.tone-warn {
+  --tone: var(--warn);
+  --tone-bg: var(--warn-bg);
+  --tone-border: var(--warn-border);
+}
+.tone-danger {
+  --tone: var(--danger);
+  --tone-bg: var(--danger-bg);
+  --tone-border: var(--danger-border);
+}
+.tone-info {
+  --tone: var(--info);
+  --tone-bg: var(--info-bg);
+  --tone-border: var(--info-border);
+}
+.tone-accent {
+  --tone: var(--ac);
+  --tone-bg: var(--ac-bg);
+  --tone-border: var(--ac-border);
+}
+.tone-neutral {
+  --tone: var(--text-secondary);
+  --tone-bg: var(--glass-bg);
+  --tone-border: var(--glass-border);
+}
+
+/* Chip teinté : fond 15 %, bordure 35 %, petit rond plein (la couleur
+   n'est jamais le seul signal : le texte reste explicite). */
+.chip[class*='tone-'] {
+  color: var(--tone);
+  background: var(--tone-bg);
+  border-color: var(--tone-border);
+}
+.chip[class*='tone-']::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tone);
+}
+
+/* Alerte : fond teinté, bordure de la couleur, petit rond plein ou icône. */
 .alert {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
   padding: 0.5rem 0.85rem;
   border-radius: 12px;
-  border: 1px solid var(--glass-border);
+  border: 1px solid var(--tone-border, var(--glass-border));
+  background: var(--tone-bg, transparent);
   color: var(--text);
   font-size: 0.85rem;
 }
 .alert::before {
   content: "";
   flex: none;
-  width: 8px;
-  height: 8px;
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
-  border: 1.5px solid var(--text);
+  background: var(--tone, var(--warn));
+}
+.alert.tone-ok {
+  --tone: var(--ok);
+  --tone-bg: var(--ok-bg);
+  --tone-border: var(--ok-border);
+}
+.alert.tone-warn {
+  --tone: var(--warn);
+  --tone-bg: var(--warn-bg);
+  --tone-border: var(--warn-border);
+}
+.alert.tone-danger {
+  --tone: var(--danger);
+  --tone-bg: var(--danger-bg);
+  --tone-border: var(--danger-border);
+}
+.alert.tone-info {
+  --tone: var(--info);
+  --tone-bg: var(--info-bg);
+  --tone-border: var(--info-border);
+}
+
+/* Pastille d'icône des cartes de chiffres, teintée par type. */
+.stat-ico {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  color: var(--tone);
+  background: var(--tone-bg);
+  border: 1px solid var(--tone-border);
+}
+
+/* Pastille couleur d'œuf devant le texte (« Œufs roux » / « Œufs blancs »). */
+.egg-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--egg-dot, var(--egg-roux));
+  border: 1px solid var(--egg-dot-border, transparent);
+}
+.egg-dot-roux {
+  --egg-dot: var(--egg-roux);
+  --egg-dot-border: var(--egg-roux-border);
+}
+.egg-dot-blanc {
+  --egg-dot: var(--egg-blanc);
+  --egg-dot-border: var(--egg-blanc-border);
 }
 
 /* Champ de formulaire */
